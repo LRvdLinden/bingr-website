@@ -82,6 +82,44 @@
     return null;
   };
 
+  // MARK: spoelen bij terugkijken (stream zonder bekende duur: de programmalengte is de duur, spoelen bouwt de URL opnieuw)
+
+  /** Marge (seconden) voor het einde van het programma waar een nieuwe start nog zin heeft. */
+  P.SEEK_MARGIN = 5;
+
+  /** Duur (seconden) van een terugkijkstream zonder bekende duur: de programmalengte, bij een lopend programma tot nu. */
+  P.catchupDuration = function (p, now) {
+    if (!p || !(p.end > p.start)) return 0;
+    var end = Math.min(p.end, now == null ? Date.now() : now);
+    return Math.max(0, (end - p.start) / 1000);
+  };
+
+  /**
+   * Is de duur die de speler meldt bruikbaar? Groter dan 0 en, bij een bekende programmalengte, minstens de helft daarvan
+   * (een groeiende buffer-duur van een timeshift-stream telt niet): anders geldt de programmalengte.
+   */
+  P.durationKnown = function (engineDuration, programLength) {
+    var d = +engineDuration;
+    if (!(d > 0) || !isFinite(d)) return false;
+    return !(programLength > 0) || d >= programLength * 0.5;
+  };
+
+  /** Gevraagde positie (seconden vanaf het begin van het programma) begrensd op 0 ... duur - marge. */
+  P.catchupSeek = function (seconds, duration) {
+    var max = Math.max(0, (duration || 0) - P.SEEK_MARGIN);
+    var t = +seconds;
+    if (!isFinite(t)) t = 0;
+    return Math.min(Math.max(0, t), max);
+  };
+
+  /** Het programma met een later begin (start + offset seconden), voor de terugkijk-URL van een nieuwe start. */
+  P.catchupProgramAt = function (p, offsetSeconds) {
+    var q = {};
+    for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) q[k] = p[k];
+    q.start = p.start + Math.round((+offsetSeconds || 0) * 1000);
+    return q;
+  };
+
   /** Alleen tonen als er minstens één zender met terugkijken is. */
   P.show = function (list) { return !!(list && list.length); };
 })(typeof window !== 'undefined' ? window : globalThis);

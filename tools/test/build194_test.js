@@ -86,6 +86,34 @@ assert.strictEqual(P.twin(srv[7], P.twinIndex([])), null);
 assert.strictEqual(P.twin({ id: 'a', name: 'Q2', catchupDays: 0 }, P.twinIndex([{ id: 'b', name: 'Q2 [Catch-up]', catchupDays: 3 }])), null);
 assert.strictEqual(P.twin({ id: 'a', name: 'HD', catchupDays: 0 }, P.twinIndex([{ id: 'b', name: '4K [Catch-up]', catchupDays: 3 }])), null);
 
+// MARK: spoelen bij terugkijken zonder bekende duur
+const prog = { start: 1000000, end: 1000000 + 3600000, title: 'x' };   // 1 uur
+assert.strictEqual(P.catchupDuration(prog, 1000000 + 7200000), 3600, 'afgelopen: programmalengte');
+assert.strictEqual(P.catchupDuration(prog, 1000000 + 600000), 600, 'lopend: tot nu');
+assert.strictEqual(P.catchupDuration({ start: 5, end: 5 }, 10), 0);
+assert.strictEqual(P.catchupDuration(null, 10), 0);
+assert.strictEqual(P.catchupSeek(1200, 3600), 1200);
+assert.strictEqual(P.catchupSeek(-30, 3600), 0, 'niet voor het begin');
+assert.strictEqual(P.catchupSeek(9999, 3600), 3595, 'niet in de laatste 5 s');
+assert.strictEqual(P.catchupSeek(10, 3), 0, 'korter dan de marge');
+assert.strictEqual(P.catchupSeek(NaN, 3600), 0);
+const at = P.catchupProgramAt(prog, 1200);
+assert.strictEqual(at.start, 1000000 + 1200000);
+assert.strictEqual(at.end, prog.end);
+assert.strictEqual(prog.start, 1000000, 'origineel niet gewijzigd');
+assert.strictEqual(P.catchupProgramAt(prog, 0).start, prog.start);
+// bruikbare duur van de stream
+assert.strictEqual(P.durationKnown(0, 3600), false);
+assert.strictEqual(P.durationKnown(Infinity, 3600), false);
+assert.strictEqual(P.durationKnown(NaN, 3600), false);
+assert.strictEqual(P.durationKnown(40, 3600), false, 'groeiende buffer-duur telt niet');
+assert.strictEqual(P.durationKnown(3590, 3600), true);
+assert.strictEqual(P.durationKnown(1800, 3600), true);
+assert.strictEqual(P.durationKnown(120, 0), true, 'zonder programmalengte: de duur van de stream');
+const pl = fs.readFileSync(path.join(root, 'js', 'player.js'), 'utf8');
+assert.ok(pl.includes('function vSeek(') && pl.includes('B.b194.catchupProgramAt') && /vSeek\(seeking\)/.test(pl) && pl.includes('vSeek(t)') && pl.includes('vSeek(to)'), 'player: spoelen via vSeek (balk, pijltjes, Home/End)');
+assert.ok(!/engine\.seek\(seeking\)/.test(pl), 'player: geen rechtstreeks engine.seek(seeking) meer');
+
 // de speler laadt de logica en gebruikt hem in Live TV (lijst) en de tv-gids
 const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 assert.ok(/js\/build194\.js\?v=194/.test(index), 'index.html laadt build194.js');
