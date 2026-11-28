@@ -730,8 +730,12 @@
   Lib.catchupSummary = B.store.get('diag.catchup', {}) || {};
   Lib.noteCatchup = function (id, channels) {
     var v = B.b178.summary((channels || []).map(function (c) { return c && c.catchupDays || 0; }));
+    // build 194: hoeveel zenders zonder terugkijken er via een tweelingzender terugkijken (alleen aantal)
+    var tIdx = B.b194 ? B.b194.twinIndex(channels) : null, tw = 0;
+    (channels || []).forEach(function (c) { if (tIdx && c && !(c.catchupDays > 0) && B.b194.twin(c, tIdx)) tw++; });
+    v = [v[0], v[1], tw];
     var lid = String(id).toLowerCase(), cur = Lib.catchupSummary[lid];
-    if (cur && cur[0] === v[0] && cur[1] === v[1]) return;
+    if (cur && cur[0] === v[0] && cur[1] === v[1] && cur[2] === v[2]) return;
     Lib.catchupSummary[lid] = v;
     B.store.set('diag.catchup', Lib.catchupSummary);
   };

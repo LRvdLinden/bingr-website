@@ -31,17 +31,23 @@
 
   // MARK: tweeling-koppeling (zelfde zender zonder terugkijken <-> dezelfde zender mét terugkijken, op dezelfde server)
 
-  var TAG = /[\[\(][^\]\)]*(catch[\s-]?up|terugkijk|replay|rec)[^\]\)]*[\]\)]/gi;
-  var TOKENS = /\b(uhd|fhd|hd|sd|4k)\b/gi;
+  var CU = '(catch[\\s-]?up|terugkijk\\w*|replay|timeshift)';
+  var TAG = new RegExp('[\\[\\(\\{][^\\]\\)\\}]*' + CU + '[^\\]\\)\\}]*[\\]\\)\\}]', 'gi');
+  var PART = new RegExp(CU, 'i');
+  var TOKENS = /\b(uhd|fhd|hd|sd|4k|hevc|h265|raw)\b/gi;
+  /** Minimale lengte van een genormaliseerde naam (gelijk aan de Apple- en Android-apps). */
+  P.MIN_NAME = 3;
   /**
-   * Genormaliseerde zendernaam: kleine letters, zonder accenten, zonder [Catch-up]/(Replay)-labels en zonder
-   * HD/UHD/FHD/SD/4K, alleen letters en cijfers. Gelijk aan de regel in de Apple-apps.
+   * Genormaliseerde zendernaam, gelijk aan de Apple- en Android-apps: kleine letters, zonder accenten, tags tussen []
+   * () {} en delen tussen | met catch-up/catchup/catch up/terugkijken/replay/timeshift weg, losse woorden
+   * HD/UHD/FHD/SD/4K/HEVC/H265/RAW weg, alleen letters en cijfers.
    */
   P.normName = function (name) {
     var s = String(name == null ? '' : name);
     try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* oudere omgeving */ }
-    s = s.toLowerCase().replace(TAG, ' ').replace(TOKENS, ' ').replace(/[^a-z0-9]+/g, '');
-    return s;
+    s = s.replace(TAG, ' ');
+    if (s.indexOf('|') >= 0) s = s.split('|').filter(function (x) { return !PART.test(x); }).join(' ');
+    return s.toLowerCase().replace(TOKENS, ' ').replace(/[^a-z0-9]+/g, '');
   };
   function epgKey(c) { var e = c && c.epgID; return e == null || e === '' ? '' : String(e).trim().toLowerCase(); }
 
@@ -52,7 +58,7 @@
       if (!c || !(c.catchupDays > 0)) return;
       var e = epgKey(c), n = P.normName(c.name || c.title);
       if (e) (idx.epg[e] = idx.epg[e] || []).push(c);
-      if (n.length >= 2) (idx.name[n] = idx.name[n] || []).push(c);
+      if (n.length >= P.MIN_NAME) (idx.name[n] = idx.name[n] || []).push(c);
     });
     return idx;
   };
@@ -72,7 +78,7 @@
     var e = epgKey(ch);
     if (e && idx.epg[e]) { var a = sole(idx.epg[e], ch); return a.length === 1 ? a[0] : null; }
     var n = P.normName(ch.name || ch.title);
-    if (n.length >= 2 && idx.name[n]) { var b = sole(idx.name[n], ch); return b.length === 1 ? b[0] : null; }
+    if (n.length >= P.MIN_NAME && idx.name[n]) { var b = sole(idx.name[n], ch); return b.length === 1 ? b[0] : null; }
     return null;
   };
 
