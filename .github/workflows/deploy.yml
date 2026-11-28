@@ -61,6 +61,8 @@ jobs:
           node tools/test/build191_test.js
           # build 194: ingebouwde categorie Terugkijken in Live TV en de tv-gids (build194_test)
           node tools/test/build194_test.js
+          # build 195: Nieuwe aflevering in Verder kijken (build195_test)
+          node tools/test/build195_test.js
           # build 193: betaaltrechter (assets/js/funnel.js): body, foutcodes, build uit changelog.json (build193_test)
           node tools/test/build193_test.js
           # build 177: tv-gids per zender op volgorde en zonder dubbelen (build177_test, docs/build177_cases.json)

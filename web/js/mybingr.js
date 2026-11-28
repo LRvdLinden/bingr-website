@@ -82,6 +82,10 @@
     if (opts.continueKeys && opts.continueKeys.length) {
       items.push({ icon: 'close', label: L('Remove from Continue watching'), danger: true, fn: function () { opts.continueKeys.forEach(function (k) { D.clearProgress(k); }); } });
     }
+    // build 195: tegel "Nieuwe aflevering" uit Verder kijken halen (komt terug bij weer een nieuwe aflevering)
+    if (opts.newEpisode) {
+      items.push({ icon: 'close', label: L('Remove from Continue watching'), danger: true, fn: opts.newEpisode.remove });
+    }
     return items;
   };
 
