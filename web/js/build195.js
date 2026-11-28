@@ -41,6 +41,18 @@
     return null;
   };
 
+  /**
+   * Build 196: aantal ongeziene gewone afleveringen na de laatst geziene gewone aflevering (zelfde regel als P.next; specials
+   * seizoen 0 niet). 0 als er niets gekeken is of niets nieuws. Voor de rode banner op de cover.
+   */
+  P.count = function (episodes, watched) {
+    var eps = P.ordered(episodes), last = -1, i, n = 0;
+    for (i = 0; i < eps.length; i++) if (watched(eps[i])) last = i;
+    if (last < 0) return 0;
+    for (i = last + 1; i < eps.length; i++) if (!watched(eps[i])) n++;
+    return n;
+  };
+
   /** Label: "Nieuwe aflevering S2E5" (nl) of "New episode S2E5", zoals de Apple-apps (S1E5). */
   P.label = function (ep, lang) {
     return (lang === 'nl' ? 'Nieuwe aflevering' : 'New episode') + ' S' + num(ep.season) + 'E' + num(ep.number);

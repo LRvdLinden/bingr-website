@@ -42,17 +42,25 @@
   }
 
   /** Kandidaten uit de al geladen afleveringen (synchroon, volgt de actuele gezien-gegevens); per server een eigen kandidaat. */
-  function candidates() {
-    var out = [];
+  var counts = Object.create(null);
+  function scan() {
+    var out = [], cnt = Object.create(null);
     listSeries().forEach(function (s) {
       var r = s.episodes && s.episodes.length ? { episodes: s.episodes } : Lib.episodeCache[epCacheKey(s)];
       if (!r || !r.episodes || !r.episodes.length) return;
-      var ep = P.next(r.episodes, function (e) { return S.episodeWatched(s, e); });
+      var w = function (e) { return S.episodeWatched(s, e); };
+      var ep = P.next(r.episodes, w);
       if (!ep) return;
-      out.push({ key: X.keyOf(s), series: s, ep: ep });
+      var key = X.keyOf(s);
+      cnt[key] = P.count(r.episodes, w);
+      out.push({ key: key, series: s, ep: ep });
     });
+    counts = cnt;
     return out;
   }
+  function candidates() { return scan(); }
+  /** Build 196: aantal nieuwe afleveringen van een serie in Mijn lijst voor de banner (uit de laatste scan, O(1)). */
+  S.newEpisodeCount = function (x) { return (x && !x._key && counts[X.keyOf(x)]) || 0; };
   function sigOf() { return JSON.stringify(candidates().map(function (c) { return c.key + '|' + P.dismissKey(c.ep); })); }
 
   /** Series met een voortgangstegel, op serversleutel: een serie met dezelfde titel op een andere server blokkeert niet. */
@@ -131,10 +139,14 @@
     }
     next();
   };
+  /** Banners op de zichtbare covers bijwerken (alleen de overlay: geen nieuwe kaarten, dus geen layoutverspringen). */
+  function refreshBanners() { try { S.refreshMarks(); } catch (e) { /* stil */ } }
   function checkChanged() {
     var sig = sigOf();
-    if (lastSig !== null && sig !== lastSig) B.emit('b195');
+    var changed = lastSig !== null && sig !== lastSig;
     lastSig = sig;
+    if (changed) B.emit('b195');
+    refreshBanners();
   }
 
   // elke 5 minuten kijken of er series ouder zijn dan 2 uur (ook als de speler open staat); Home doet het bij openen
@@ -143,5 +155,8 @@
   var catTimer = null;
   function later() { clearTimeout(catTimer); catTimer = setTimeout(function () { try { S.refreshNewEpisodes(); } catch (e) { B.log('b195', e); } }, 3000); }
   B.on('xsCatalog', later); B.on('library', later);
+  // na (on)bekeken markeren of Trakt-sync tekent S.refreshMarks de vinkjes opnieuw: eerst de tellingen bijwerken
+  var baseMarks = S.refreshMarks;
+  S.refreshMarks = function (root) { try { scan(); } catch (e) { B.log('b195', e); } return baseMarks(root); };
   S._b195 = { candidates: candidates, dismissed: dismissed };
 })();

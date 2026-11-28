@@ -379,7 +379,10 @@
     var wc = isShow && !watched ? S.seriesWatchedCount(x) : 0;
     // label linksboven: Serie/Film (Voor jou) of, build 112, een eigen tekst (opts.badge, bv. de datum bij Binnenkort op Bingr)
     var top = opts.kindBadge ? (isShow ? L('SERIES') : L('MOVIE')) : (opts.badge || null);
+    // build 196: rode banner "Nieuwe aflevering(en)" onderaan de cover (series in Mijn lijst met ongeziene afleveringen na de laatst gekeken)
+    var ne = isShow && S.newEpisodeCount ? S.newEpisodeCount(x) : 0;
     return { watched: watched, nodes: [
+      ne > 0 ? h('div.card-newep.mark', L(ne > 1 ? 'New episodes' : 'New episode')) : null,
       watched ? h('div.card-watched.mark', { title: L('Watched') }, [U.icon('check')]) : null,
       top ? h('div.card-badge.card-kind', top) : null,
       wc > 0 ? h('div.card-badge.mark' + (top ? '.card-badge-below' : ''), L('%d WATCHED', wc)) : null,
