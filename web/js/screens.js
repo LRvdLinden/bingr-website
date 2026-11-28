@@ -956,6 +956,7 @@
     /** build 111: TMDB-rijen en de titelindex op de achtergrond; daarna alleen die rijen opnieuw. */
     var discJob = 0;
     function loadDiscover() {
+      if (S.refreshNewEpisodes && rows) S.refreshNewEpisodes();
       if (!B.discover || !rows) return;
       var my = ++discJob;
       B.discover.resolveMissing();
@@ -973,8 +974,10 @@
     var offSeen = B.on('seen', function () { if (rows) refreshRows(['streaming']); });
     // build 157: Verder kijken op slot of weer open
     var contOn = B.plan.has('continue_watching');
+    // build 195: Nieuwe aflevering in Verder kijken (afleveringen van series in Mijn lijst ververst, of tegel weggehaald)
+    var offNewEp = B.on('b195', function () { if (rows) refreshRows(['continue']); });
     var offPlan = B.on('plan', function () { if (rows && B.plan.has('continue_watching') !== contOn) { contOn = !contOn; refreshRows(['continue']); } });
-    pg.destroy = function () { fillJob++; offDiscover(); offFy(); offSeen(); offPlan(); stopHero(); };
+    pg.destroy = function () { fillJob++; offDiscover(); offFy(); offSeen(); offPlan(); offNewEp(); stopHero(); };
 
     // MARK: uitgelicht (build 140): vaste roulerende selectie
     var heroEl = null, heroItems = [], heroIdx = 0, heroTimer = null, heroSig = '';
