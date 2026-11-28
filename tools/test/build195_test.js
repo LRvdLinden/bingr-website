@@ -1,5 +1,5 @@
 'use strict';
-// Build 195: "Nieuwe aflevering" in Verder kijken (web/js/build195.js).
+// Build 195/196: "Nieuwe aflevering" in Verder kijken (web/js/build195.js).
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -19,10 +19,18 @@ assert.deepStrictEqual(P.next(season(1, 4), seen(...season(1, 3))), ep(1, 4));
 assert.strictEqual(P.next(all, seen()), null);
 // alles gezien: niets nieuws
 assert.strictEqual(P.next(all, seen(...all)), null);
-// niet bij: een oudere aflevering is nog niet gezien (S1 E2 mist)
-assert.strictEqual(P.next(all, seen(ep(1, 1), ep(1, 3))), null);
-// later iets gezien dan de eerste ongeziene: niet bij
-assert.strictEqual(P.next(all, seen(ep(1, 1), ep(1, 2), ep(2, 2))), null);
+// build 196: overgeslagen eerdere aflevering (S1 E2 mist) geeft wel een tegel: de eerste ongeziene na de laatst geziene
+assert.deepStrictEqual(P.next(all, seen(ep(1, 1), ep(1, 3))), ep(2, 1));
+// laatst gekeken S2 E2: niets erna, dus geen tegel, ook al ontbreken S1 E2 en S2 E1
+assert.strictEqual(P.next(all, seen(ep(1, 1), ep(2, 2))), null);
+// laatst gekeken S1 E3 terwijl S1 E2 en S2 hierna nog ongezien zijn: de eerste ongeziene erna
+assert.deepStrictEqual(P.next(all, seen(ep(1, 3))), ep(2, 1));
+// een geziene aflevering direct na de laatst geziene bestaat niet: de eerste ongeziene erna wordt de tegel
+assert.deepStrictEqual(P.next(season(1, 5), seen(ep(1, 1), ep(1, 3))), ep(1, 4));
+// niets gezien na het laatst geziene: geen tegel
+assert.strictEqual(P.next(season(1, 3), seen(ep(1, 3))), null);
+// specials (seizoen 0) als enige gezien telt niet als gekeken
+assert.strictEqual(P.next([ep(0, 1), ep(0, 2)].concat(season(1, 2)), seen(ep(0, 2))), null);
 // seizoen overgeslagen: de aflevering na de laatst geziene is de tegel (zoals Apple)
 assert.deepStrictEqual(P.next(season(1, 2).concat(season(3, 2)), seen(...season(1, 2))), ep(3, 1));
 // specials (seizoen 0) tellen niet, ook niet als gezien of ongezien
