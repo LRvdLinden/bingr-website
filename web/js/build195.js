@@ -1,8 +1,9 @@
 /*
  * Build 195, pure logica (zonder DOM, getest met node): "Nieuwe aflevering" in Verder kijken.
- * Een serie in Mijn lijst waarvan je minstens één aflevering hebt gezien en waarbij je bij bent (alle afleveringen vóór de
- * nieuwe, tot en met het laatst gekeken seizoen, zijn gezien), komt met de nieuwe aflevering als volgende in Verder kijken.
- * Seizoen 0 (specials) telt niet mee. De nieuwe aflevering moet in de serie-informatie van de server staan.
+ * Een serie in Mijn lijst waarvan je minstens één gewone aflevering hebt gezien, komt met de eerste ongeziene gewone
+ * aflevering NA de laatst geziene (op seizoen en nummer) als volgende in Verder kijken. Eerder overgeslagen afleveringen
+ * doen er niet toe (build 196: de regel "bij zijn" is vervallen). Seizoen 0 (specials) telt niet mee. De nieuwe aflevering
+ * moet in de serie-informatie van de server staan.
  */
 (function (root) {
   'use strict';
@@ -29,15 +30,15 @@
 
   /**
    * episodes: afleveringen van de serie; watched(ep): is die gezien (profiel, Trakt).
-   * Gelijk aan Build195.swift (Apple): bij = alles vóór de laatst geziene gewone aflevering is gezien; de tegel is de
-   * aflevering direct na de laatst geziene (op seizoen en nummer). Niets gekeken, niet bij of niets nieuws: null.
+   * Gelijk aan Build196.swift (Apple): de tegel is de eerste ongeziene gewone aflevering na de laatst geziene gewone
+   * aflevering (op seizoen en nummer); eerder overgeslagen afleveringen tellen niet. Niets gekeken of niets erna: null.
    */
   P.next = function (episodes, watched) {
     var eps = P.ordered(episodes), last = -1, i;
     for (i = 0; i < eps.length; i++) if (watched(eps[i])) last = i;
     if (last < 0) return null;
-    for (i = 0; i < last; i++) if (!watched(eps[i])) return null;
-    return last + 1 < eps.length ? eps[last + 1] : null;
+    for (i = last + 1; i < eps.length; i++) if (!watched(eps[i])) return eps[i];
+    return null;
   };
 
   /** Label: "Nieuwe aflevering S2E5" (nl) of "New episode S2E5", zoals de Apple-apps (S1E5). */

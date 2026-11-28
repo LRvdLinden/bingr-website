@@ -63,6 +63,8 @@ jobs:
           node tools/test/build194_test.js
           # build 195: Nieuwe aflevering in Verder kijken (build195_test)
           node tools/test/build195_test.js
+          # build 196: Nieuwe aflevering over alle servers, zonder limiet, elke 2 uur (build196_test)
+          node tools/test/build196_test.js
           # build 193: betaaltrechter (assets/js/funnel.js): body, foutcodes, build uit changelog.json (build193_test)
           node tools/test/build193_test.js
           # build 177: tv-gids per zender op volgorde en zonder dubbelen (build177_test, docs/build177_cases.json)
@@ -388,8 +390,18 @@ jobs:
           done
           curl -s --max-time 20 "https://bingr.online/titel/?type=nope" | grep -q 'og:title" content="Bingr' && echo "::notice::/titel/ ongeldige link: algemene Bingr-preview" || echo "::warning::/titel/ ongeldige link gaf geen algemene preview"
           want=$(grep -o '<span data-build>[^<]*' index.html | sed 's/<span data-build>//' | head -1)
-          live=$(curl -sL --max-time 20 https://bingr.online/ | grep -o '<span data-build>[^<]*' | sed 's/<span data-build>//' | head -1 || true)
-          if [ -n "$want" ] && [ "$live" != "$want" ]; then echo "::error::bingr.online toont '$live', verwacht '$want': de upload is niet op de juiste plek aangekomen."; exit 1; fi
+          # build 196: de host gaf soms tijdelijk HTTP 200 met een lege body (bij build 195 ook op /titel/ en de andere
+          # pagina's, dus geen fout in deze controle); daarom tot 6 pogingen met pauze, met User-Agent, en HTTP-code/grootte in de melding
+          live=''; code=''; size=''
+          for try in 1 2 3 4 5 6; do
+            code=$(curl -sL --max-time 25 -A 'Mozilla/5.0 (Bingr-deploycheck)' -H 'Cache-Control: no-cache' -o /tmp/home.html -w '%{http_code}' "https://bingr.online/?deploycheck=$RANDOM" || true)
+            size=$(wc -c < /tmp/home.html 2>/dev/null || echo 0)
+            live=$(grep -o '<span data-build>[^<]*' /tmp/home.html 2>/dev/null | sed 's/<span data-build>//' | head -1 || true)
+            [ -n "$want" ] && [ "$live" = "$want" ] && break
+            echo "::notice::poging $try: bingr.online gaf HTTP $code, $size bytes, versie '$live' (verwacht '$want')"
+            sleep 20
+          done
+          if [ -n "$want" ] && [ "$live" != "$want" ]; then echo "::error::bingr.online toont '$live' (HTTP $code, $size bytes na 6 pogingen), verwacht '$want': de upload is niet op de juiste plek aangekomen of de host geeft tijdelijk een lege pagina."; exit 1; fi
           # security M3: strikte script-src op de webspeler en de accountpagina's, en de zelf gehoste hls.js
           for pth in web/ account/ koppelen/; do
             csp=$(curl -sI --max-time 20 "https://bingr.online/$pth" | tr -d '\r' | grep -i '^content-security-policy:' | head -1)
