@@ -1,0 +1,81 @@
+/*
+ * Build 194, pure logica (zonder DOM, getest met node): de ingebouwde categorie "Terugkijken" in Live TV en de tv-gids.
+ * Alle zenders met terugkijken (catchupDays > 0) van de servers die de speler laadt, actieve server eerst, zonder dubbele
+ * (zelfde zender op twee servers = één, de eerste telt; dezelfde sleutel als bij Favorieten en Recent).
+ */
+(function (root) {
+  'use strict';
+  var B = root.B = root.B || {};
+  var P = B.b194 = {};
+
+  /** Sleutel van de groep in de categoriekeuze (de andere ingebouwde groepen: ★ ⟲ *). */
+  P.KEY = '↺';
+
+  /**
+   * lists: lijsten met zenders, de actieve server eerst. keyOf(ch): sleutel voor "dezelfde zender" (standaard de naam).
+   * Geeft de zenders met terugkijken, op volgorde van de lijsten, zonder dubbele.
+   */
+  P.channels = function (lists, keyOf) {
+    keyOf = keyOf || function (c) { return String((c && (c.name || c.title)) || '').trim().toLowerCase(); };
+    var seen = Object.create(null), out = [];
+    (lists || []).forEach(function (list) {
+      (list || []).forEach(function (c) {
+        if (!c || !(c.catchupDays > 0)) return;
+        var k = keyOf(c);
+        if (k) { if (seen[k]) return; seen[k] = 1; }
+        out.push(c);
+      });
+    });
+    return out;
+  };
+
+  // MARK: tweeling-koppeling (zelfde zender zonder terugkijken <-> dezelfde zender mét terugkijken, op dezelfde server)
+
+  var TAG = /[\[\(][^\]\)]*(catch[\s-]?up|terugkijk|replay|rec)[^\]\)]*[\]\)]/gi;
+  var TOKENS = /\b(uhd|fhd|hd|sd|4k)\b/gi;
+  /**
+   * Genormaliseerde zendernaam: kleine letters, zonder accenten, zonder [Catch-up]/(Replay)-labels en zonder
+   * HD/UHD/FHD/SD/4K, alleen letters en cijfers. Gelijk aan de regel in de Apple-apps.
+   */
+  P.normName = function (name) {
+    var s = String(name == null ? '' : name);
+    try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* oudere omgeving */ }
+    s = s.toLowerCase().replace(TAG, ' ').replace(TOKENS, ' ').replace(/[^a-z0-9]+/g, '');
+    return s;
+  };
+  function epgKey(c) { var e = c && c.epgID; return e == null || e === '' ? '' : String(e).trim().toLowerCase(); }
+
+  /** Index van de zenders met terugkijken van ÉÉN server: { epg: {sleutel: [zenders]}, name: {...} }. */
+  P.twinIndex = function (channels) {
+    var idx = { epg: Object.create(null), name: Object.create(null) };
+    (channels || []).forEach(function (c) {
+      if (!c || !(c.catchupDays > 0)) return;
+      var e = epgKey(c), n = P.normName(c.name || c.title);
+      if (e) (idx.epg[e] = idx.epg[e] || []).push(c);
+      if (n.length >= 2) (idx.name[n] = idx.name[n] || []).push(c);
+    });
+    return idx;
+  };
+
+  function sole(list, ch) {
+    var ids = Object.create(null), out = [];
+    (list || []).forEach(function (c) { if (c.id !== ch.id && !ids[c.id]) { ids[c.id] = 1; out.push(c); } });
+    return out;
+  }
+  /**
+   * De zender mét terugkijken die dezelfde zender is als `ch` (zonder terugkijken), uit dezelfde server: eerst hetzelfde
+   * epg-id, anders dezelfde genormaliseerde naam. Twee of meer kandidaten (bij het epg-id: niet eenduidig, dan ook geen
+   * terugval op de naam) of niets = null. Een zender die zelf terugkijken heeft, heeft geen tweeling nodig.
+   */
+  P.twin = function (ch, idx) {
+    if (!ch || ch.catchupDays > 0 || !idx) return null;
+    var e = epgKey(ch);
+    if (e && idx.epg[e]) { var a = sole(idx.epg[e], ch); return a.length === 1 ? a[0] : null; }
+    var n = P.normName(ch.name || ch.title);
+    if (n.length >= 2 && idx.name[n]) { var b = sole(idx.name[n], ch); return b.length === 1 ? b[0] : null; }
+    return null;
+  };
+
+  /** Alleen tonen als er minstens één zender met terugkijken is. */
+  P.show = function (list) { return !!(list && list.length); };
+})(typeof window !== 'undefined' ? window : globalThis);
