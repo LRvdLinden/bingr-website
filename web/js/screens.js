@@ -1317,6 +1317,8 @@
       if (B.xs.listTiles('favorites', 'channel').length) out.push({ key: '★', label: L('Favorites') });
       if (B.xs.listTiles('recentChannels', 'channel').length) out.push({ key: '⟲', label: L('Recent') });
       out.push({ key: '*', label: L('All channels') });
+      // build 194: ingebouwde categorie Terugkijken (zenders met terugkijken, alle servers)
+      if (B.b194.show(catchupList())) out.push({ key: B.b194.KEY, label: B.lang === 'nl' ? 'Terugkijken' : L('Catch-up') });
       // eigen collecties met zenders (zoals in de apps)
       D.collectionsFor(B.app.profile.id).forEach(function (c) {
         if (S.collectionChannels(c).length) out.push({ key: 'collection:' + c.id, label: c.name, coll: true });
@@ -1324,8 +1326,14 @@
       lib.channelGroups.forEach(function (g) { out.push({ key: g, label: g }); });
       return out;
     }
+    function catchupList() {
+      var lists = [Lib.lib.channels || []];
+      (B.xs.libs(null) || []).forEach(function (v) { if (v && v !== Lib.lib) lists.push(v.channels || []); });
+      return B.b194.channels(lists, B.xs.chanKey);
+    }
     function channelsFor(key) {
       var lib = Lib.lib;
+      if (key === B.b194.KEY) return catchupList();
       function fromKeys(keys) {
         var out = [];
         keys.forEach(function (k) {

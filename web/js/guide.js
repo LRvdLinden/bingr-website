@@ -312,11 +312,21 @@
     if (B.xs.listTiles('favorites', 'channel').length) out.push({ key: '★', label: L('Favorites') });
     if (B.xs.listTiles('recentChannels', 'channel').length) out.push({ key: '⟲', label: L('Recent') });
     out.push({ key: '*', label: L('All channels') });
+    // build 194: ingebouwde categorie Terugkijken (zenders met terugkijken, alle servers)
+    if (B.b194.show(catchupList())) out.push({ key: B.b194.KEY, label: catchupLabel() });
     D.collectionsFor(B.app.profile.id).forEach(function (c) { if (S.collectionChannels(c).length) out.push({ key: 'collection:' + c.id, label: c.name }); });
     Lib.lib.channelGroups.forEach(function (g) { out.push({ key: g, label: g }); });
     return out;
   }
+  /** build 194: zenders met terugkijken van de actieve en de andere geladen servers (zonder dubbele). */
+  function catchupList() {
+    var lists = [Lib.lib.channels || []];
+    (B.xs.libs(null) || []).forEach(function (v) { if (v && v !== Lib.lib) lists.push(v.channels || []); });
+    return B.b194.channels(lists, B.xs.chanKey);
+  }
+  function catchupLabel() { return B.lang === 'nl' ? 'Terugkijken' : L('Catch-up'); }
   function channelsFor(key) {
+    if (key === B.b194.KEY) return catchupList();
     if (key === '★') return B.xs.listTiles('favorites', 'channel').map(function (x) { return x.item; });
     if (key === '⟲') return B.xs.listTiles('recentChannels', 'channel').map(function (x) { return x.item; });
     if (!key || key === '*') return Lib.lib.channels;
@@ -352,7 +362,7 @@
     /** Build 178: het archief van deze zender ophalen (eenmalig per bezoek) en de regels daarna opnieuw tekenen */
     function loadArchive(ch, box, scroll) {
       var k = chKey(ch), d = day();
-      if (!(ch.catchupDays > 0) || !d || d.offset > 0 || arch[k] || archBusy[k]) return;
+      if (!(Lib.catchupChannel(ch).catchupDays > 0) || !d || d.offset > 0 || arch[k] || archBusy[k]) return;
       archBusy[k] = true;
       Lib.archiveEPG(ch).then(function (list) {
         arch[k] = list || [];
@@ -385,7 +395,7 @@
       // build 178: terug tot de terugkijktermijn van de zenders (hooguit 14 dagen, ook zonder gids: die komt uit het
       // archief), vooruit de dagen met gids (hooguit 7)
       var nowMs = Date.now(), maxCu = 0, fut = [];
-      channels.forEach(function (c) { if (c && c.catchupDays > maxCu) maxCu = c.catchupDays; });
+      channels.forEach(function (c) { var cc = c && Lib.catchupChannel(c); if (cc && cc.catchupDays > maxCu) maxCu = cc.catchupDays; });
       for (var fo = 1; fo <= B.b178.MAX_AHEAD; fo++) {
         var fs = G.dayStart(nowMs, fo), fe = G.dayStart(nowMs, fo + 1);
         if (sample.some(function (c) { return Lib.programsBetween(c, fs, fe).length > 0; })) fut.push(fo);
@@ -730,7 +740,7 @@
     pg.refresh = render;
     pg.onLoading = function () { if (el.querySelector('.state')) render(); };
     pg.onEpg = function () { minute(); };
-    pg.onData = function () { if (group === '★' || group === '⟲') { var fresh = channelsFor(group); if (fresh.length !== channels.length) render(); } };
+    pg.onData = function () { if (group === '★' || group === '⟲' || group === B.b194.KEY) { var fresh = channelsFor(group); if (fresh.length !== channels.length) render(); } };
     pg.onCollections = function () { render(); };
     pg.destroy = function () {
       clearInterval(tick);

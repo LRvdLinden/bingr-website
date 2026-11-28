@@ -548,7 +548,33 @@
   function catchSrc(ch) { return (ch && ch._src) || Lib.source; }
   function isOther(src) { return !!(src && Lib.source && String(src.id).toLowerCase() !== String(Lib.source.id).toLowerCase()); }
   var catchStalkers = {};
+  // build 194: heeft de zender geen terugkijken, dan een eenduidig dezelfde zender mét terugkijken op dezelfde server
+  // (zelfde epg-id, anders dezelfde naam zonder HD/UHD/FHD/4K/[Catch-up]); live blijft op de eigen zender.
+  var twinHolders = {};
+  function serverChannels(src) {
+    if (isOther(src)) { var cat = B.xs ? B.xs.catalog(src.id) : null; return cat && cat.raw ? cat.raw.channels : null; }
+    return Lib.raw ? Lib.raw.channels : null;
+  }
+  function twinIndexFor(src) {
+    var list = serverChannels(src);
+    if (!list) return null;
+    var k = isOther(src) ? String(src.id).toLowerCase() : '*', h = twinHolders[k] || (twinHolders[k] = {});
+    if (h.list !== list || !h.idx) { h.list = list; h.idx = B.b194.twinIndex(list); }
+    return h.idx;
+  }
+  /** De zender waarvan het terugkijken geldt: de zender zelf, of zijn tweeling; anders de zender zelf. */
+  Lib.catchupChannel = function (ch) {
+    if (!ch || ch.catchupDays > 0) return ch;
+    var src = catchSrc(ch);
+    if (!src || !B.b194) return ch;
+    var t = B.b194.twin(ch, twinIndexFor(src));
+    if (!t) return ch;
+    // een zender uit de ruwe lijst van een andere server heeft geen _src: meegeven (op een kopie)
+    if (isOther(src) && !t._src) { var c = {}; for (var k in t) if (Object.prototype.hasOwnProperty.call(t, k)) c[k] = t[k]; c._src = src; return c; }
+    return t;
+  };
   Lib.canCatchup = function (ch, p) {
+    ch = Lib.catchupChannel(ch);
     var src = catchSrc(ch);
     if (!ch || !p || !(ch.catchupDays > 0) || !src) return false;
     var kind = src.kind;
@@ -561,6 +587,7 @@
   };
   /** Afspeel-URL voor terugkijken, met de terugkijk-correctie van de zender (catchupOffsets, minuten). */
   Lib.catchupURL = function (ch, p) {
+    ch = Lib.catchupChannel(ch);
     var src = catchSrc(ch), other = isOther(src);
     if (!Lib.canCatchup(ch, p)) return Promise.resolve(null);
     var raw = null;
@@ -589,6 +616,7 @@
    */
   var archiveCache = {};
   Lib.archiveEPG = function (ch) {
+    ch = Lib.catchupChannel(ch);
     var src = catchSrc(ch);
     if (!ch || !(ch.catchupDays > 0) || !src || src.kind !== 'Xtream Codes') return Promise.resolve([]);
     var k = String(src.id).toLowerCase() + '|' + ch.id, hit = archiveCache[k];
@@ -606,11 +634,15 @@
   /** Gewenste gidskanalen met per kanaal de ondergrens: zenders met terugkijken tot 3 dagen terug, de rest 3 uur. */
   function wantedEpg(lib) {
     var w = {}, now = Date.now();
+    var tIdx = B.b194 ? B.b194.twinIndex(lib.channels) : null;
     lib.channels.forEach(function (c) {
       if (!c.epgID) return;
       var k = String(c.epgID).toLowerCase();
+      // build 194: een zender zonder terugkijken met een tweeling mét terugkijken krijgt dezelfde gidsgeschiedenis
+      var tw = c.catchupDays > 0 || !tIdx ? null : B.b194.twin(c, tIdx);
       // build 178: zenders met terugkijken tot hun termijn terug (hooguit 14 dagen; was 3)
-      var low = c.catchupDays > 0 ? now - Math.min(B.b178.MAX_BACK, c.catchupDays) * 86400000 : now - 3 * 3600000;
+      var cd = c.catchupDays > 0 ? c.catchupDays : (tw ? tw.catchupDays : 0);
+      var low = cd > 0 ? now - Math.min(B.b178.MAX_BACK, cd) * 86400000 : now - 3 * 3600000;
       w[k] = B.has(w, k) ? Math.min(w[k], low) : low;
     });
     return w;
@@ -698,8 +730,12 @@
   Lib.catchupSummary = B.store.get('diag.catchup', {}) || {};
   Lib.noteCatchup = function (id, channels) {
     var v = B.b178.summary((channels || []).map(function (c) { return c && c.catchupDays || 0; }));
+    // build 194: hoeveel zenders zonder terugkijken er via een tweelingzender terugkijken (alleen aantal)
+    var tIdx = B.b194 ? B.b194.twinIndex(channels) : null, tw = 0;
+    (channels || []).forEach(function (c) { if (tIdx && c && !(c.catchupDays > 0) && B.b194.twin(c, tIdx)) tw++; });
+    v = [v[0], v[1], tw];
     var lid = String(id).toLowerCase(), cur = Lib.catchupSummary[lid];
-    if (cur && cur[0] === v[0] && cur[1] === v[1]) return;
+    if (cur && cur[0] === v[0] && cur[1] === v[1] && cur[2] === v[2]) return;
     Lib.catchupSummary[lid] = v;
     B.store.set('diag.catchup', Lib.catchupSummary);
   };

@@ -466,6 +466,8 @@
           var src = (B.data && B.data.sources || [])[s.n - 1];
           var cu = src && B.lib && B.lib.catchupSummary ? B.lib.catchupSummary[String(src.id).toLowerCase()] : null;
           if (cu) rows.push(['  ' + L('Catch-up'), cu[0] ? L('%d channels, up to %d days', cu[0], cu[1]) : L('No channels with catch-up')]);
+          // build 194: zenders die via een tweelingzender terugkijken (gelijk aan Apple en Android)
+          if (cu && cu[2] > 0) rows.push(['  ' + (B.lang === 'nl' ? 'Terugkijken via tweelingzender' : 'Catch-up via twin channel'), (B.lang === 'nl' ? cu[2] + ' zenders' : cu[2] + ' channels')]);
         });
         rows.push([L('Load servers on open'), LOm[r.extra.loadOnOpen] || '—']);
         // build 179 (X2): reden van de laatste stop van een stream

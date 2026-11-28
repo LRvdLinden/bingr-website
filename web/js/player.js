@@ -561,6 +561,24 @@
     function isLive() { return item.type === 'live'; }
     function isCatchup() { return item.type === 'catchup'; }
 
+    // build 194: terugkijken zonder bekende duur van de stream (Xtream/M3U-timeshift): de programmalengte is de duur en
+    // spoelen bouwt de terugkijk-URL opnieuw op vanaf begin + positie (cuOff = waar de huidige stream begint, in seconden).
+    var cuOff = 0;
+    function virtual() { return isCatchup() && !!item.program && !!engine && !B.b194.durationKnown(engine.duration(), B.b194.catchupDuration(item.program, Date.now())); }
+    function vDur() { return virtual() ? B.b194.catchupDuration(item.program, Date.now()) : (engine ? engine.duration() : 0); }
+    function vTime() { return virtual() ? cuOff + engine.time() : engine.time(); }
+    function vSeek(t) {
+      if (!virtual()) { engine.seek(t); return; }
+      var at = B.b194.catchupSeek(t, vDur()), g = ++startGen;
+      spinner.style.display = 'flex';
+      Lib.catchupURL(item.channel, B.b194.catchupProgramAt(item.program, at)).then(function (u) {
+        if (closed || g !== startGen) return;
+        if (!u) throw new Error('no_url');
+        item.streamURL = u; cuOff = at;
+        return openURL(u, 0, g);
+      }).catch(function (e) { if (!closed && g === startGen) fail(e); });
+    }
+
     // MARK: build 171: "Kijk je nog?"
     // Na 3 afleveringen achter elkaar (automatisch of met Volgende aflevering) zonder bediening, of na 2/3/4 uur zonder
     // bediening (instelling per apparaat). Geen antwoord in 60 s: pauzeren en stream_stop (plek in de limiet en de
@@ -777,7 +795,7 @@
     function drawEnds() {
       var at = null;
       if (isLive()) { var nn0 = item.channel ? Lib.nowNext(item.channel) : {}; at = nn0.now ? nn0.now.end : null; }
-      else if (engine) { var d0 = engine.duration(); at = d0 > 0 ? P173.endsAt(Date.now(), (d0 - engine.time()) * 1000, video.playbackRate || 1) : null; }
+      else if (engine) { var d0 = vDur(); at = d0 > 0 ? P173.endsAt(Date.now(), (d0 - vTime()) * 1000, video.playbackRate || 1) : null; }
       var txt = at ? L('Ends at %@', B.fmtTime(at)) : '';
       if (endsEl.textContent !== txt) endsEl.textContent = txt;
     }
@@ -794,7 +812,7 @@
         return;
       }
       knob.style.display = '';
-      var t = seeking != null ? seeking : engine.time(), d = engine.duration();
+      var t = seeking != null ? seeking : vTime(), d = vDur();
       var f = d > 0 ? B.clamp(t / d, 0, 1) : 0;
       fill.style.width = (f * 100) + '%';
       knob.style.left = (f * 100) + '%';
@@ -810,31 +828,31 @@
     // tijd boven de balk bij hover en tijdens het slepen, met het verschil ten opzichte van nu)
     function fracAt(e) { var r = bar.getBoundingClientRect(); return r.width > 0 ? B.clamp(((e.clientX != null ? e.clientX : 0) - r.left) / r.width, 0, 1) : 0; }
     function drawHover(f) {
-      var s = f * engine.duration();
-      hoverT.textContent = seeking != null ? B.fmtDur(s) + '  ' + B.fmtDelta(s, engine.time()) : B.fmtDur(s);
+      var s = f * vDur();
+      hoverT.textContent = seeking != null ? B.fmtDur(s) + '  ' + B.fmtDelta(s, vTime()) : B.fmtDur(s);
       hoverT.style.left = (f * 100) + '%';
     }
     function cancelDrag() { if (seeking == null && !bar.classList.contains('drag')) return; seeking = null; bar.classList.remove('drag'); updateTime(); }
     bar.addEventListener('pointerdown', function (e) {
-      if (isLive() || !engine || !engine.duration()) return;
+      if (isLive() || !engine || !vDur()) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;   // alleen de linkerknop
       e.preventDefault();
       try { bar.focus({ preventScroll: true }); } catch (x) { /* stil */ }
       bar.classList.add('drag');
       try { bar.setPointerCapture(e.pointerId); } catch (x) { /* stil */ }
       var f = fracAt(e);
-      seeking = f * engine.duration(); drawHover(f); updateTime(); showControls();
+      seeking = f * vDur(); drawHover(f); updateTime(); showControls();
     });
     bar.addEventListener('pointermove', function (e) {
-      if (isLive() || !engine || !engine.duration()) return;
+      if (isLive() || !engine || !vDur()) return;
       var f = fracAt(e);
-      if (seeking != null) { seeking = f * engine.duration(); updateTime(); showControls(); }
+      if (seeking != null) { seeking = f * vDur(); updateTime(); showControls(); }
       drawHover(f);
     });
     function endDrag() {
       if (seeking == null) return;
       bar.classList.remove('drag');
-      engine.seek(seeking); seeking = null;
+      vSeek(seeking); seeking = null;
       if (extCues) renderExtSub();
       updateTime(); showControls();
     }
@@ -847,6 +865,7 @@
 
     function start(resumeAt) {
       var gen = ++startGen;
+      if (!item.streamURL) cuOff = 0;   // build 194: een nieuw terugkijkprogramma begint weer bij 0
       failPos = 0;
       engineSwitched = false; clearTimeout(stallTimer); stallTimer = null;
       if (!reconnecting) { retryN = 0; outageAt = 0; everPicture = false; }
@@ -1530,9 +1549,9 @@
     }
     function jump(s, quiet) {
       if (!engine || isLive()) return;
-      var d = engine.duration(), from = engine.time();
+      var d = vDur(), from = vTime();
       var t = B.clamp(from + s, 0, d > 0 ? d - 2 : from + s);
-      engine.seek(t);
+      vSeek(t);
       rewound(t - from, from, t);
       if (extCues) renderExtSub();
       updateTime();
@@ -2245,8 +2264,8 @@
       // build 169: toetsenbordfocus op de tijdbalk: Home = begin, End = eind (←/→ hieronder: 10 s)
       if ((k === 'Home' || k === 'End') && t === bar) {
         e.preventDefault();
-        var to = !isLive() && engine ? B.scrubKey(k, engine.duration()) : null;
-        if (to != null) { engine.seek(to); if (extCues) renderExtSub(); updateTime(); }
+        var to = !isLive() && engine ? B.scrubKey(k, vDur()) : null;
+        if (to != null) { vSeek(to); if (extCues) renderExtSub(); updateTime(); }
         showControls();
         return;
       }
