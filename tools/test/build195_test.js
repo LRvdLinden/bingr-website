@@ -57,4 +57,14 @@ const c = [{ key: 's|a', ep: ep(2, 1) }, { key: 's|a', ep: ep(2, 1) }, { key: 's
 assert.deepStrictEqual(P.entries(c, {}, (k) => k === 's|b').map((x) => x.key), ['s|a', 's|c']);
 assert.deepStrictEqual(P.entries(c, { 's|a': '2-1' }).map((x) => x.key), ['s|b', 's|c']);
 assert.deepStrictEqual(P.entries([{ key: 's|a', ep: ep(2, 2) }], { 's|a': '2-1' }).map((x) => x.key), ['s|a']);
+// build 196: telling voor de banner (zelfde regel als next)
+assert.strictEqual(P.count(season(1, 5), seen(ep(1, 2))), 3);
+assert.strictEqual(P.count(season(1, 5), seen(ep(1, 1), ep(1, 3))), 2); // E2 overgeslagen telt niet, E4 en E5 wel
+assert.strictEqual(P.count(all, seen(ep(1, 3))), 2); // S2 E1 en E2
+assert.strictEqual(P.count(season(1, 3), seen(ep(1, 3))), 0);
+assert.strictEqual(P.count(season(1, 3), seen()), 0); // niets gekeken: geen banner
+assert.strictEqual(P.count([ep(0, 1), ep(0, 2)].concat(season(1, 2)), seen(ep(0, 2))), 0); // specials tellen niet
+assert.strictEqual(P.count([ep(0, 1)].concat(season(1, 3)), seen(ep(1, 1))), 2);
+assert.strictEqual(P.count(null, () => true), 0);
+assert.strictEqual(P.count(messy, seen(ep(1, 1))), 2);
 console.log('build195_test: ok');

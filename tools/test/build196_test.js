@@ -27,7 +27,7 @@ let calls = [], fail = new Set(), now = 1e12, emitted = 0, progress = [];
 const Date_now = Date.now; Date.now = () => now;
 B.plan = { has: () => true }; B.noop = () => {}; B.log = () => {}; B.emit = (e) => { if (e === 'b195') emitted++; }; B.on = () => () => {};
 B.L = (x) => x; B.lang = 'nl'; B.app = { profile: { id: 'p1' } }; B.store = { get: (k, d) => d, set: () => {} };
-B.screens = { seriesWatchedCount: (s) => [...watched].filter((w) => w.startsWith(s.id + ':')).length,
+B.screens = { refreshMarks: () => {}, seriesWatchedCount: (s) => [...watched].filter((w) => w.startsWith(s.id + ':')).length,
   episodeWatched: (s, e) => watched.has(s.id + ':' + e.season + '-' + e.number), continueCards: () => [] };
 B.data = { setList: () => list };
 B.lib = { episodeCache: {}, episodes: (s) => {
@@ -76,6 +76,12 @@ const settle = async () => { for (let i = 0; i < 400; i++) await tick(); };
   const k2 = S.newEpisodeEntries().map((c) => c.key);
   assert(!k2.includes('A|s0'), 'voortgangstegel: geen nieuwe-afleveringtegel');
   assert(k2.includes('B|twin'), 'zelfde titel op een andere server wordt niet ten onrechte geblokkeerd');
+  // banner: aantal ongeziene afleveringen na de laatst geziene, alleen bij nieuws
+  assert.strictEqual(S.newEpisodeCount(series['A|s0']), 2, 'S1E1 gezien, E2 en E3 nieuw');
+  assert.strictEqual(S.newEpisodeCount(series['B|s1']), 2);
+  assert.strictEqual(S.newEpisodeCount(series['A|s2']), 0, 'niets na laatst gekeken: geen banner');
+  assert.strictEqual(S.newEpisodeCount({ id: 'x', _key: 'k' }), 0, 'placeholder: geen banner');
+  assert.strictEqual(S.newEpisodeCount({ id: 'zzz' }), 0, 'serie buiten Mijn lijst: geen banner');
   Date.now = Date_now;
   console.log('build196_test: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
