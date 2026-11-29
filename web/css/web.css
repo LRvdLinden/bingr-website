@@ -1765,3 +1765,32 @@ mark.b176-hit { background: color-mix(in srgb, var(--accent, #E50914) 45%, trans
 .phone .gd-tile { margin-top: 10px; }
 .phone .gd-row.now, .phone .gd-row.now .gd-t { background: none; }
 @media (max-width: 1000px) { .gd-top { flex-wrap: nowrap; } .gd-days { order: 0; flex-basis: auto; } }
+
+/* build 200: seizoenkeuze en één voortgang op de serie-detailpagina */
+.dt-eps-head { flex-wrap: wrap; }
+.dt-sp { position: relative; }
+.dt-sp-pill { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: 16px; font-weight: 600; color: #fff; background: #ffffff1f; border: 0; border-radius: 999px; padding: 10px 16px; cursor: pointer; outline: none; transition: transform .15s, background .15s, color .15s; }
+.dt-sp-pill .ic { width: 18px; height: 18px; }
+.dt-sp-pill:hover, .dt-sp-pill:focus-visible { background: #fff; color: #000; transform: scale(1.06); }
+.dt-sp-menu { position: absolute; z-index: 30; top: calc(100% + 8px); left: 0; min-width: 240px; max-height: 60vh; overflow: auto; background: #1f1f1f; border-radius: 14px; padding: 6px; box-shadow: 0 12px 40px #000c; }
+.dt-sp-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; font: inherit; color: #fff; background: transparent; border: 0; border-radius: 10px; padding: 10px 12px; text-align: left; cursor: pointer; outline: none; }
+.dt-sp-item:hover, .dt-sp-item:focus-visible { background: #ffffff1f; }
+.dt-sp-txt { display: flex; flex-direction: column; gap: 2px; }
+.dt-sp-name { font-weight: 600; font-size: 15px; }
+.dt-sp-st { font-size: 13px; color: #aaa; }
+.dt-sp-ok { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--accent, #e50914); align-items: center; justify-content: center; }
+.dt-sp-ok .ic { width: 14px; height: 14px; color: #fff; }
+.dt-sp-back { display: none; }
+.dt-eps-head .dt-watch { margin: 0 0 0 auto; max-width: 320px; flex: 0 1 320px; }
+.dt-watchline { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #aaa; text-align: right; }
+.dt-watchline .card-progress { height: 3px; margin: 0; }
+.dt-wl-short { display: none; }
+.dt-share:empty { display: none; }
+@media (max-width: 640px) {
+  .dt-eps-head .dt-watch, .dt-eps-head .dt-watchline { display: contents; }
+  .dt-wl-full { display: none; }
+  .dt-wl-short { display: inline; margin-left: auto; color: #fff; font-weight: 600; font-size: 14px; }
+  .dt-eps-head .dt-watchline .card-progress { flex: 0 0 100%; order: 9; }
+  .dt-sp-back { display: block; position: fixed; inset: 0; z-index: 29; background: #0009; }
+  .dt-sp-menu { position: fixed; z-index: 30; left: 0; right: 0; top: auto; bottom: 0; max-height: 70vh; border-radius: 18px 18px 0 0; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }
+}

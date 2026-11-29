@@ -43,4 +43,7 @@ eq(!!WK.movieHit((k) => !!sTmdb[k], { title: 'Dune: Deel Een', year: 2021, tmdb:
 eq(!!WK.movieHit((k) => !!sTmdb[k], { title: 'Dune', year: 2021 }), true, 'zonder tmdb: titel + jaar');
 eq(!!WK.episodeHit((k) => !!(function () { const o = {}; WK.episodeKeys(a, 1, 2).forEach((x) => { o[x] = 1; }); return o; })()[k], b, 1, 2), true, 'aflevering over servers');
 
+// seizoenstatus (seizoenkeuze)
+eq(P.seasonState(6, 6), 'all'); eq(P.seasonState(4, 6), 'partial'); eq(P.seasonState(0, 6), 'none'); eq(P.seasonState(0, 0), 'none'); eq(P.seasonState(7, 6), 'all');
+
 console.log('Build 200: ' + n + ' controles, 0 fout');

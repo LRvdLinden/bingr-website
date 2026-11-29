@@ -25,4 +25,10 @@
     for (var i = 0; i < regular.length; i++) if (!watched(regular[i])) return false;
     return true;
   };
+
+  /** Status van een seizoen in de seizoenkeuze: 'all' (alles bekeken), 'partial' (N van M) of 'none' (nog niet gekeken). */
+  P.seasonState = function (watched, total) {
+    if (total > 0 && watched >= total) return 'all';
+    return watched > 0 ? 'partial' : 'none';
+  };
 })();
