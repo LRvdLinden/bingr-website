@@ -71,6 +71,8 @@ jobs:
           node tools/check_strings.js
           # build 200: bekeken klopt met wat er nu bestaat en geldt over servers (build200_test)
           node tools/test/build200_test.js
+          # build 200: account zonder plan komt alleen bij de plankeuze (build200_plan_test)
+          node tools/test/build200_plan_test.js
           # build 199: nieuwe-aflevering-tegel speelt de aflevering af (route, zoeken; build199_test)
           node tools/test/build199_test.js
           # build 198: afbeelding bij het programma van nu in de tv-gids via TMDB (opschonen, treffer, cache, wachtrij; build198_test)
