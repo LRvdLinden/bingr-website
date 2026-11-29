@@ -44,6 +44,11 @@
     return { enabled: true, announced: B.bool(lo.announced) === true, cutover_at: str(lo.cutover_at), code: code,
       code_valid_until: str(lo.code_valid_until), discount_pct: pct != null && pct > 0 && pct < 100 ? pct : null, trial_until: str(lo.trial_until) };
   }
+  function existingFrom(pm) {
+    var t = pm && typeof pm === 'object' && typeof pm.existing_from === 'string' ? Date.parse(pm.existing_from) : NaN;
+    return isFinite(t) ? t : null;
+  }
+  function ms(iso) { var t = typeof iso === 'string' ? Date.parse(iso) : NaN; return isFinite(t) ? t : null; }
   function posInt(v, def) { var n = B.int(v); return n != null && n > 0 ? n : def; }
 
   function planLimits(raw, base) {
@@ -84,6 +89,8 @@
       lifetime_only: lifetimeOnly(raw.lifetime_only),
       // build 181: Bingr Premium (web/js/premium.js); null = oudere server
       premium: B.premium ? B.premium.normalize(raw.premium) : null,
+      // build 201: einde van de gratis toegang (epoch-ms) als de server premium.existing_from meestuurt
+      existing_from: existingFrom(raw.premium) != null ? existingFrom(raw.premium) : (typeof raw.existing_from === 'number' && isFinite(raw.existing_from) ? raw.existing_from : null),
       v: CACHE_V,
       at: Date.now()
     };
@@ -101,10 +108,44 @@
   P.load = function () {
     var uid = A.userId && A.userId();
     if (uid === curUser && cur) return;
+    if (curUser !== (uid || null)) noAnswer = false;
     curUser = uid || null;
     var stored = uid ? B.store.get(key(uid), null) : null;
     cur = stored ? P.normalize(stored, !(stored.v >= CACHE_V)) : null;
     if (cur && stored.at) cur.at = stored.at;
+    // build 201: een recht van vóór deze build heeft geen tijdstip; dat telt vanaf nu (eenmalig bewaard)
+    else if (cur) B.store.set(key(uid), cur);
+  };
+
+  // MARK: geldigheid van het bewaarde recht (build 201)
+
+  var noAnswer = false;   // het laatste ophalen (of stream_start) kreeg geen antwoord
+  function signed() { return !!(A.isSignedIn && A.isSignedIn()); }
+  function configured() { var c = B.config || {}; return !!(c.supabaseUrl && c.supabaseKey); }
+  function emitPlan() { try { B.emit('plan', P.get()); } catch (e) { /* stil */ } }
+  /** Tot wanneer het bewaarde recht geldt (epoch-ms) of null (geen recht, of nog nooit een antwoord). */
+  P.validUntil = function () {
+    P.load();
+    if (!cur || cur.assumed || typeof cur.at !== 'number') return null;
+    var pm = cur.premium || null, st = pm && pm.status;
+    var X = B.b201;
+    if (!X) return null;
+    return X.validUntil(cur.at, X.isPaid(cur.plan, st),
+      X.bound(cur.plan, st, pm ? ms(pm.expires_at) : null, pm ? ms(pm.trial_until) : null, cur.existing_from));
+  };
+  P.cacheValid = function (now) {
+    P.load();
+    return !!B.b201 && B.b201.cacheValid(now == null ? Date.now() : now, cur && !cur.assumed ? cur.at : null, P.validUntil());
+  };
+  /** Scherm "Verbinding vereist" nodig? */
+  P.connectRequired = function () { return !!B.b201 && B.b201.connectRequired(signed(), configured(), P.cacheValid(), noAnswer); };
+  /** stream_start kreeg geen antwoord: mag de speler doorgaan op het bewaarde recht? */
+  P.streamFailureAllowed = function () { return !B.b201 || B.b201.streamFailureAllowed(signed(), configured(), P.cacheValid()); };
+  /** Geen antwoord van de server gehad (ophalen of stream_start): onthouden; zonder geldig recht komt het scherm. */
+  P.noteNoAnswer = function () {
+    if (noAnswer) return;
+    noAnswer = true;
+    if (P.connectRequired()) emitPlan();
   };
   function same(a, b) {
     if (!a || !b) return a === b;
@@ -117,10 +158,12 @@
     if (!n) return false;
     P.load();
     var before = P.get();
+    var wasNoAnswer = noAnswer;
+    noAnswer = false;
     cur = n;
     var uid = A.userId && A.userId();
     if (uid) B.store.set(key(uid), n);
-    if (!same(before, n) || before.assumed) B.emit('plan', n);
+    if (!same(before, n) || before.assumed || wasNoAnswer) B.emit('plan', n);
     return true;
   };
   /** device-auth `entitlements` ophalen; mislukt het, dan blijft de cache (of Lifetime) staan. */
@@ -130,7 +173,7 @@
     if (fetching) return fetching;
     fetching = A.authed({ action: 'entitlements', platform: 'web' }).then(function (r) {
       return !!(r && r.ok && r.json && P.apply(r.json));
-    }, function () { return false; }).then(function (ok) { fetching = null; return ok; });
+    }, function () { return false; }).then(function (ok) { fetching = null; if (!ok) P.noteNoAnswer(); return ok; });
     return fetching;
   };
 
@@ -182,7 +225,7 @@
     p.features[feature] = false;
     delete p.assumed;
     p.v = CACHE_V;
-    cur = p; cur.at = Date.now();
+    cur = p;   // build 201: `at` blijft het moment van het laatste echte antwoord
     var uid = A.userId && A.userId();
     if (uid) B.store.set(key(uid), cur);
     B.emit('plan', cur);
@@ -196,7 +239,7 @@
       p.access = 'activate';
       delete p.assumed;
       p.v = CACHE_V;
-      cur = p; cur.at = Date.now();
+      cur = p;   // build 201: `at` blijft het moment van het laatste echte antwoord
       var uid = A.userId && A.userId();
       if (uid) B.store.set(key(uid), cur);
       B.emit('plan', cur);

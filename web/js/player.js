@@ -2135,6 +2135,8 @@
         if (r.limit) { showLimit(r); return false; }
         // build 167: 403 activation_required: niet afspelen, speler dicht en het scherm Activeer Lifetime
         if (r.activation) { limited = true; close(); if (B.lifetime) B.lifetime.required(); return false; }
+        // build 201: geen antwoord van de server en geen geldig bewaard recht: speler dicht en het scherm Verbinding vereist
+        if (r.connect) { limited = true; close(); if (B.lifetime) B.lifetime.check(); return false; }
         clearInterval(pingTimer);
         pingTimer = setInterval(function () {
           if (closed) { clearInterval(pingTimer); return; }
@@ -2144,6 +2146,7 @@
             if (alive === false && !closed) A.streamStart(profile.id, profile.name, streamTitle(), isCatchup() ? 'live' : item.type, item.id, streamExtra()).then(function (r2) {
               if (r2.limit && !closed) { stopEngine(false); showLimit(r2); }
               else if (r2.activation && !closed) { close(); if (B.lifetime) B.lifetime.required(); }
+              else if (r2.connect && !closed) { close(); if (B.lifetime) B.lifetime.check(); }
             });
           });
         }, 30000);

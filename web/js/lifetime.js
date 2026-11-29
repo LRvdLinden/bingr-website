@@ -162,15 +162,39 @@
     box.appendChild(h('p.lt-note.muted.small', L('Delete account opens My Bingr on bingr.online.')));
     return h('div.lt-activate', [box]);
   }
-  function showActivate() {
+  /** Build 201: Verbinding vereist: het bewaarde toegangsrecht is verlopen en de server geeft geen antwoord. Niets wordt gewist. */
+  function drawConnect() {
+    var u = U(), h = u.h;
+    var box = h('div.lt-box', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lt-title' });
+    box.appendChild(h('div.lt-mark', [u.icon('lock')]));
+    box.appendChild(h('h1.lt-title', { id: 'lt-title' }, L('Connection required')));
+    box.appendChild(h('p.lt-text', L('Bingr could not check your account for a while, so watching is paused. Connect to the internet and try again. Your servers, lists, profiles and settings are saved.')));
+    var status = h('p.lt-status.muted.small', { 'aria-live': 'polite' });
+    var retry = u.button(L('Try again'), function () {
+      retry.disabled = true;
+      status.textContent = L('Checking…');
+      B.plan.fetch().then(function (ok) {
+        retry.disabled = false;
+        if (ok) { status.textContent = ''; LT.check(); } else status.textContent = L('No internet connection.');
+      });
+    }, { primary: true, cls: 'lt-check' });
+    box.appendChild(h('div.lt-buttons', [retry]));
+    box.appendChild(status);
+    box.appendChild(h('div.lt-links', [
+      u.button(L('Support'), function () { open(SUPPORT_URL); }, { cls: 'small', icon: 'help' }),
+      u.button(L('Sign out'), function () { if (B.app && B.app.signOut) B.app.signOut(); }, { cls: 'small' })
+    ]));
+    return h('div.lt-activate', [box]);
+  }
+  function showActivate(connect) {
     if (B.player && B.player.current) { try { B.player.current.close(true); } catch (e) { /* stil */ } }
     // open vensters van de app dicht (alles wat daarna opent, zoals de rekensom bij uitloggen, staat boven dit scherm)
     if (!overlay) { var n = 0; while (U().closeTopDialog() && n++ < 20) { /* volgende */ } }
     hideAnnounce();
-    var el = drawActivate();
+    var el = connect ? drawConnect() : drawActivate();
     // build 193: betaaltrechter (../assets/js/funnel.js): het betaalscherm één keer per paginaweergave tellen. De aankoop
     // zelf start op bingr.online/upgrade/ (die pagina telt verder, met het platform uit de link).
-    try { if (window.BingrFunnel) window.BingrFunnel.once('paywall', 'paywall_shown', { platform: B.isWindowsApp ? 'windows' : 'web' }); } catch (e) { /* stil */ }
+    try { if (!connect && window.BingrFunnel) window.BingrFunnel.once('paywall', 'paywall_shown', { platform: B.isWindowsApp ? 'windows' : 'web' }); } catch (e) { /* stil */ }
     if (overlay && overlay.parentNode) overlay.parentNode.replaceChild(el, overlay);
     else { document.body.appendChild(el); document.addEventListener('keydown', keyGuard, true); }
     overlay = el;
@@ -264,6 +288,8 @@
     // build 181: ook offline met een opgezegd abonnement dat verlopen is (tot de server weer antwoordt)
     var scr = B.premium ? B.premium.screen(p, Date.now(), typeof navigator !== 'undefined' && navigator.onLine === false) : null;
     if (i.activate || (scr && scr.blocked)) { showActivate(); return; }
+    // build 201: geen geldig recht en geen antwoord van de server
+    if (B.plan.connectRequired && B.plan.connectRequired()) { showActivate(true); return; }
     hide();
     if (i.announce && !dismissedToday()) showAnnounce(i); else hideAnnounce();
   };

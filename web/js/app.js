@@ -327,6 +327,8 @@
     p.then(function (alive) {
       if (alive === 'limit') return;
       if (alive === false) { U.toast(L('This browser was removed from your account.'), 5000); A.revokedSignOut(); return; }
+      // build 201: het bewaarde recht is verlopen: opnieuw ophalen (lukt dat niet, dan het scherm Verbinding vereist)
+      if (!B.plan.cacheValid()) B.plan.fetch();
       if (B.support) B.support.refresh();
       return Promise.all([D.syncProfiles(), D.syncSources(), D.syncState()]).then(function () {
         if (app.profile && !D.profileById(app.profile.id)) { showProfiles(); return; }
