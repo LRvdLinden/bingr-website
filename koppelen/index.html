@@ -81,14 +81,14 @@
 
   <!-- 3. klaar -->
   <section id="done" class="done hidden">
-    <div class="big" aria-hidden="true">✓</div>
+    <div class="big" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <h1 data-t="doneTitle"></h1>
     <p id="doneText"></p>
   </section>
 
   <!-- bevestig e-mail -->
   <section id="confirm" class="done hidden">
-    <div class="big" aria-hidden="true">✉︎</div>
+    <div class="big" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg></div>
     <h1 data-t="confirmTitle"></h1>
     <p data-t="confirmText"></p>
     <!-- geen mail gekregen: opnieuw sturen (POST /auth/v1/resend type signup, zelfde terugkeeradres) -->
@@ -357,6 +357,6 @@ $("linkForm").onsubmit = async (e) => {
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") setTimeout(refresh, 0); });
 refresh();
 </script>
-<script src="../assets/js/userbtn.js?v=146" data-base="../"></script>
+<script src="../assets/js/userbtn.js?v=197" data-base="../"></script>
 </body>
 </html>

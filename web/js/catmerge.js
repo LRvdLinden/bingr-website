@@ -52,7 +52,7 @@
   ];
   M.BRANDS = BRANDS;
 
-  var PIPES = '¦│┃｜‖∣丨┆┇┊┋╎╏︱︳⏐⎮▏▕ǀ׀⼁∥❘❙❚￨';
+  var PIPES = '¦│┃｜‖∣丨┆┇┊┋╎╏︱︳⏐⎮▏▕ǀ׀⼁∥❘❙❚￨'; // emoji-ok: lookalike-streepjes die juist uit namen worden gehaald
   // land- en taalcodes die als voorvoegsel/achtervoegsel met scheidingsteken of haken wegvallen
   var CODES = set('nl be uk us en de fr es it tr pl pt ar gb nld dut eng deu ger fra fre ita spa esp tur pol por ara int eu ca au ' +
     'ie se no dk fi ch at in br mx ru gr ro al ma rs hr ba bg hu cz sk si ua il ir pk ph th vn jp kr cn hk za eg sa ae ' +

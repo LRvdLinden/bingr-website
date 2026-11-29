@@ -697,6 +697,16 @@
     var m = re.exec(tag);
     return m ? unxml(m[1]) : null;
   }
+  /** Build 197: <icon src="..."/> van een programma (afbeelding); alleen http(s), anders null. */
+  function iconSrc(block) {
+    var i = block.indexOf('<icon');
+    if (i < 0) return null;
+    var e = block.indexOf('>', i);
+    if (e < 0) return null;
+    var u = attr(block.substring(i, e), 'src');
+    return u && /^https?:\/\//i.test(u) && u.length <= 600 ? u : null;
+  }
+  P.iconSrc = iconSrc;
   function inner(block, tag) {
     var i = block.indexOf('<' + tag);
     if (i < 0) return null;
@@ -743,7 +753,10 @@
       var s = xmlDate(attr(tag, 'start')), e = xmlDate(attr(tag, 'stop'));
       if (s == null || e == null || e < low || s > this.upper) continue;
       var block = selfClosing ? '' : buf.substring(tagEnd + 1, end);
-      (this.out[key] = this.out[key] || []).push({ title: inner(block, 'title') || '', description: inner(block, 'desc') || '', start: s, end: e });
+      var prog = { title: inner(block, 'title') || '', description: inner(block, 'desc') || '', start: s, end: e };
+      var img = iconSrc(block);
+      if (img) prog.image = img;   // build 197: programma-afbeelding (oude caches hebben het veld niet: compatibel)
+      (this.out[key] = this.out[key] || []).push(prog);
       this.count++;
     }
     // onvolledig laatste blok bewaren; anders alleen een staartje (een '<programme' kan over de grens vallen)

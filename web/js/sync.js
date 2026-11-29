@@ -159,21 +159,37 @@
   D.accents = ACCENTS;
   D.accentKey = function (p) { var k = p && lower(p.accentColor); return ACCENTS[k] ? k : 'red'; };
 
-  // iOS-symboolnaam → emoji (= AvatarMap.kt)
+  // iOS-symboolnaam → pictogram (SVG uit ui.js, U.icon); sinds build 197 nergens meer emoji (= AvatarIcons.kt)
   var SF = {
-    'tv': '📺', 'globe': '🌐', 'sportscourt': '⚽', 'crown': '👑', 'flame': '🔥', 'film': '🎬', 'popcorn': '🍿', 'star': '⭐',
-    'gamecontroller': '🎮', 'moon.stars': '🌙', 'bolt': '⚡', 'heart': '❤️', 'waveform.path.ecg': '🎧', 'hare': '🐰',
-    'forward': '🚀', 'sparkle': '🌈', 'link': '🔗', 'bubble.left': '💬', 'wifi': '📶', 'umbrella': '☂️', 'play': '▶️',
-    'book.closed': '📕', 'person': '🧸', 'paintbrush': '🎭'
+    'tv': 'tv', 'globe': 'globe', 'sportscourt': 'sport', 'crown': 'crown', 'flame': 'flame', 'film': 'film', 'popcorn': 'popcorn',
+    'star': 'starFill', 'gamecontroller': 'gamepad', 'moon.stars': 'moon', 'bolt': 'bolt', 'heart': 'heart', 'waveform.path.ecg': 'audio',
+    'hare': 'paw', 'forward': 'rocket', 'sparkle': 'sparkle', 'link': 'link', 'bubble.left': 'chat', 'wifi': 'wifi', 'umbrella': 'umbrella',
+    'play': 'play', 'book.closed': 'book', 'person': 'user', 'paintbrush': 'palette'
   };
-  D.symbolEmoji = SF;
+  D.symbolIcon = SF;
+  // oude emoji uit eerder opgeslagen of gesynchroniseerde profielen (eerste codepunt) → symboolnaam; de bron zelf bevat geen emoji
+  var LEGACY = [[0x1F4FA, 'tv'], [0x1F310, 'globe'], [0x26BD, 'sportscourt'], [0x1F451, 'crown'], [0x1F525, 'flame'], [0x1F3AC, 'film'],
+    [0x1F37F, 'popcorn'], [0x2B50, 'star'], [0x1F3AE, 'gamecontroller'], [0x1F319, 'moon.stars'], [0x26A1, 'bolt'], [0x2764, 'heart'],
+    [0x1F3A7, 'waveform.path.ecg'], [0x1F3B5, 'waveform.path.ecg'], [0x1F430, 'hare'], [0x1F981, 'hare'], [0x1F43C, 'hare'],
+    [0x1F680, 'forward'], [0x1F308, 'sparkle'], [0x1F984, 'sparkle'], [0x1F517, 'link'], [0x1F4AC, 'bubble.left'], [0x1F4F6, 'wifi'],
+    [0x2602, 'umbrella'], [0x25B6, 'play'], [0x1F4D5, 'book.closed'], [0x1F9F8, 'person'], [0x1F3AD, 'paintbrush'],
+    [0x1F3C6, 'crown'], [0x2615, 'heart']];
+  /** Symboolnaam voor een opgeslagen symbool: bekende naam of kidNN blijft, een oud emoji-teken wordt omgezet, de rest wordt 'tv'. */
+  D.canonicalSymbol = function (sym) {
+    if (!sym) return 'tv';
+    sym = String(sym);
+    if (Object.prototype.hasOwnProperty.call(SF, sym) || /^kid\d\d$/.test(sym)) return sym;
+    var cp = sym.codePointAt(0);
+    for (var i = 0; i < LEGACY.length; i++) if (LEGACY[i][0] === cp) return LEGACY[i][1];
+    return 'tv';
+  };
   // dezelfde volgorde als PlaylistAvatar.symbols op iOS; figuurtjes kid01…kid16
   D.symbols = ['link', 'bubble.left', 'globe', 'hare', 'waveform.path.ecg', 'sportscourt', 'wifi', 'crown', 'flame', 'umbrella', 'play',
     'heart', 'book.closed', 'person', 'film', 'forward', 'paintbrush', 'sparkle', 'tv', 'popcorn', 'star', 'bolt', 'moon.stars', 'gamecontroller'];
   D.illustrations = []; for (var ki = 1; ki <= 16; ki++) D.illustrations.push('kid' + (ki < 10 ? '0' : '') + ki);
   D.palettes = [['#E50914', '#7A0008'], ['#2563EB', '#1E1B4B'], ['#10B981', '#064E3B'], ['#F59E0B', '#9A3412'],
     ['#A855F7', '#3B0764'], ['#EC4899', '#831843'], ['#14B8A6', '#0C4A6E'], ['#64748B', '#0F172A']];
-  /** Avatar uit het gedeelde formaat: {kind: 'kid'|'emoji', value, colorIndex}. */
+  /** Avatar uit het gedeelde formaat: {kind: 'kid'|'icon', value (symboolnaam of kidNN), colorIndex}. */
   D.avatar = function (p) {
     var a = p && p.avatar, n = D.palettes.length;
     var color = 0, sym = null, emoji = null;
@@ -183,9 +199,9 @@
     } else if (typeof a === 'string') sym = a;
     color = ((color % n) + n) % n;
     if (sym && /^kid\d\d$/.test(sym)) return { kind: 'kid', value: sym, colorIndex: color };
-    var e = emoji || (sym && SF[sym]) || sym || (p && p.kids ? null : '📺');
+    var e = sym ? D.canonicalSymbol(sym) : emoji ? D.canonicalSymbol(emoji) : (p && p.kids ? null : 'tv');
     if (!e) return { kind: 'kid', value: 'kid01', colorIndex: color };
-    return { kind: 'emoji', value: e, colorIndex: color };
+    return { kind: 'icon', value: e, colorIndex: color };
   };
   /** Hoofdprofiel zoals in de apps (CloudStore.mainProfileID): het profiel met isMain, anders het eerste. */
   D.isMain = function (p) { var m = D.mainProfile(); return !!(p && m && lower(p.id) === lower(m.id)); };
@@ -231,7 +247,7 @@
         var email = A.email() || '';
         var name = email ? email.split('@')[0] : 'Bingr';
         name = name.charAt(0).toUpperCase() + name.slice(1);
-        var main = { id: B.uuid().toUpperCase(), name: name, avatar: { symbol: 'tv', colorIndex: 0, emoji: '📺' }, kids: false,
+        var main = { id: B.uuid().toUpperCase(), name: name, avatar: { symbol: 'tv', colorIndex: 0 }, kids: false,
           ageLimit: null, isMain: true, order: 0, photo: null, updatedAt: B.iso() };
         list = list.concat([main]);
         // build 146: put_profiles geeft de samengevoegde lijst terug; die geldt

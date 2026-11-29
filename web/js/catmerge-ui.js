@@ -195,7 +195,7 @@
           { toggle: on, sub: L('%d categories', chosen.length) + ' · ' + countText(total) });
         s.groups.forEach(function (g) {
           var key = s.id + '|' + g, isOn = !unchecked[key];
-          var warn = s.renamed.indexOf(g) >= 0 ? '⚠ ' + L('You renamed this category yourself (%@)', (custom().renamed || {})['group:' + g] || '') : null;
+          var warn = s.renamed.indexOf(g) >= 0 ? L('You renamed this category yourself (%@)', (custom().renamed || {})['group:' + g] || '') : null;
           S.stRow(ss, g, countText(s.counts[g] || 0), function () { if (isOn) unchecked[key] = true; else delete unchecked[key]; draw(); },
             { toggle: isOn, sub: warn });
         });
@@ -219,7 +219,7 @@
           S.stRow(ms, display(t.target), h('span.st-value', L('Detach all')), function () { detach(t.target, null); },
             { sub: L('%d categories', t.sources.length + 1) });
           t.sources.forEach(function (x) {
-            S.stRow(ms, '↳ ' + x, h('span.st-value', L('Take out')), function () { detach(t.target, [x]); });
+            S.stRow(ms, x, h('span.st-value', L('Take out')), function () { detach(t.target, [x]); });
           });
         });
       }

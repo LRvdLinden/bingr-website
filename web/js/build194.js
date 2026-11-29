@@ -8,8 +8,8 @@
   var B = root.B = root.B || {};
   var P = B.b194 = {};
 
-  /** Sleutel van de groep in de categoriekeuze (de andere ingebouwde groepen: ★ ⟲ *). */
-  P.KEY = '↺';
+  /** Sleutel van de groep in de categoriekeuze (de andere ingebouwde groepen: @fav @recent *). */
+  P.KEY = '@catchup';
 
   /**
    * lists: lijsten met zenders, de actieve server eerst. keyOf(ch): sleutel voor "dezelfde zender" (standaard de naam).

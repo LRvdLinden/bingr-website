@@ -115,6 +115,52 @@
     return { before: progs.slice(Math.max(0, i - b), i), now: progs[i], after: progs.slice(i + 1, i + 1 + a) };
   };
 
+
+  // MARK: build 197: dagenrij, categoriemenu en tegels
+
+  /** Stijl van een dagknop in de dagenrij: woord (Gisteren/Vandaag/Morgen) of weekdag + datum; dagen vóór vandaag donkerder. */
+  G.dayChip = function (offset) {
+    var key = G.dayKey(offset);
+    return { kind: key ? 'word' : 'date', key: key, past: offset < 0, today: offset === 0 };
+  };
+
+  /** Oude opgeslagen categoriesleutels (teken-sleutels tot build 196) naar de huidige. */
+  G.groupKey = function (k) { return k === '\u2605' ? '@fav' : k === '\u27F2' ? '@recent' : k === '\u21BA' ? '@catchup' : k; }; // emoji-ok: oude sleutels van opgeslagen waarden, nooit zichtbaar
+
+  /**
+   * Categorieën van de categoriekiezer, in vaste volgorde: Favorieten, Recent, Alle zenders, Terugkijken, daarna
+   * collecties en groepen van de server. o: {favorites, recent, catchup (bool), labels {fav, recent, all, catchup},
+   * collections [{key, label}], groups [naam]} → [{key, label}]
+   */
+  G.categoryEntries = function (o) {
+    var l = o.labels || {}, out = [];
+    if (o.favorites) out.push({ key: '@fav', label: l.fav });
+    if (o.recent) out.push({ key: '@recent', label: l.recent });
+    out.push({ key: '*', label: l.all });
+    if (o.catchup) out.push({ key: '@catchup', label: l.catchup });
+    (o.collections || []).forEach(function (c) { out.push({ key: c.key, label: c.label }); });
+    (o.groups || []).forEach(function (g) { out.push({ key: g, label: g }); });
+    return out;
+  };
+
+  /** Kleurtint (0-359) per zender, stabiel op de naam: de tegel zonder afbeelding krijgt de kleur van de zender. */
+  G.channelHue = function (name) {
+    var s = String(name || ''), n = 7;
+    for (var i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) >>> 0;
+    return n % 360;
+  };
+  /** Verloop (CSS) voor de tegel zonder afbeelding. */
+  G.tileGradient = function (name) {
+    var hue = G.channelHue(name);
+    return 'linear-gradient(135deg, hsl(' + hue + ', 42%, 24%), hsl(' + ((hue + 24) % 360) + ', 48%, 10%))';
+  };
+
+  /** Bruikbare programma-afbeelding (alleen http/https), anders null. */
+  G.programImage = function (p) {
+    var u = p && p.image ? String(p.image).trim() : '';
+    return /^https?:\/\//i.test(u) ? u : null;
+  };
+
   // MARK: stilstaand beeld
 
   /** Bruikbaar stilstaand beeld uit de cache ({at, d}), of null als het er niet is of ouder dan 30 min. */

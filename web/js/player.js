@@ -718,7 +718,7 @@
 
     function renderInfo() {
       title.textContent = isLive() && item.channel ? ((item.channel.number ? item.channel.number + '  ' : '') + B.chanName(item.channel.name)) : B.showName(item.title);
-      if (isCatchup()) title.textContent = '⟲ ' + B.showName(item.title);
+      if (isCatchup()) title.textContent = B.showName(item.title);
       sub.textContent = B.showName(item.subtitle || '');
       U.clear(epg);
       if ((isLive() || isCatchup()) && item.channel) {
@@ -1379,7 +1379,7 @@
         if (B.b179.engineSwitch(false, true, (Date.now() - startedAt) / 1000, (Date.now() - since) / 1000, playedSec, engineSwitched)) switchEngine('stall');
       }, 10000);
     }
-    /** Eén keer per stream: dezelfde stream met de volgende engine (hls ↔ mpegts ↔ native). Nooit een externe app. */
+    /** Eén keer per stream: dezelfde stream met de volgende engine (hls, mpegts en native). Nooit een externe app. */
     function switchEngine(why) {
       if (!B.b179 || engineSwitched || closed || limited || !engine || !engine.started || !engine.how || cast.el === castVideo || item.offline) return false;
       if (why === 'error' && !B.b179.engineSwitch(true, true, (Date.now() - startedAt) / 1000, 0, playedSec, false)) return false;

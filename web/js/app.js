@@ -281,7 +281,7 @@
   });
   B.on('config', function () { if (app.profile) { B.trakt.refresh(false); warmAges(); } });
   B.ageRatings.preload();
-  // ander abonnement (Gratis ↔ Lifetime): accentkleur en de open pagina bijwerken
+  // ander abonnement (Gratis en Lifetime): accentkleur en de open pagina bijwerken
   B.on('plan', function () { if (app.profile) { app.applyAccent(); if (B.plan.has('trakt')) B.trakt.refresh(false); } });
 
   app.signOut = function () {

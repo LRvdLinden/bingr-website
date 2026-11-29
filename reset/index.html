@@ -39,8 +39,8 @@
       <button id="saveBtn" class="btn full" type="submit" data-t="save"></button>
     </form>
   </section>
-  <section id="done" class="done hidden"><div class="big" aria-hidden="true">✓</div><h1 data-t="doneTitle"></h1><p data-t="doneText"></p></section>
-  <section id="invalid" class="done hidden"><div class="big" aria-hidden="true">⌛</div><h1 data-t="invalidTitle"></h1><p data-t="invalidText"></p>
+  <section id="done" class="done hidden"><div class="big" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h1 data-t="doneTitle"></h1><p data-t="doneText"></p></section>
+  <section id="invalid" class="done hidden"><div class="big" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h1 data-t="invalidTitle"></h1><p data-t="invalidText"></p>
     <!-- nieuwe link aanvragen: in Mijn Bingr via "Wachtwoord vergeten?" -->
     <p style="margin-top:22px"><a class="btn red" href="../account/" data-t="newLink"></a></p></section>
   <section id="loading" class="done"><p class="muted" data-t="waiting"></p></section>
@@ -117,6 +117,6 @@ $("pwForm").onsubmit = async (e) => {
   show("done");
 };
 </script>
-<script src="../assets/js/userbtn.js?v=146" data-base="../"></script>
+<script src="../assets/js/userbtn.js?v=197" data-base="../"></script>
 </body>
 </html>

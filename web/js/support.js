@@ -421,7 +421,7 @@
       sec.appendChild(h('div.st-row.info.sp-warn', [U.icon('warn', 'st-ic'), h('span.st-label', L('Previous start')), h('span.st-value', txt)]));
     } else if (G.prevIncomplete) sec.appendChild(h('div.st-row.info.sp-warn', [U.icon('warn', 'st-ic'), h('span.st-label', L('The previous start did not finish.'))]));
     G.milestones().forEach(function (m) {
-      sec.appendChild(h('div.st-row.info', [h('span.st-label', taskLabel(m.name)), h('span.st-value', (m.ms / 1000).toFixed(2) + ' s' + (m.mb != null ? ' · ' + m.mb + ' MB' : '') + (m.ok === false ? ' · ✕' : ''))]));
+      sec.appendChild(h('div.st-row.info', [h('span.st-label', taskLabel(m.name)), h('span.st-value', (m.ms / 1000).toFixed(2) + ' s' + (m.mb != null ? ' · ' + m.mb + ' MB' : '') + (m.ok === false ? ' · ' + L('Failed') : ''))]));
     });
     // build 148: haperingen tijdens het afspelen
     (G.stalls ? G.stalls() : []).slice(-5).forEach(function (st) {
