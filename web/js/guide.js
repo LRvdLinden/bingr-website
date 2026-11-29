@@ -658,22 +658,48 @@
      */
     function tile(ch, p, now) {
       var img = G.programImage(p);
+      // build 198: heeft de gids geen afbeelding, dan die uit TMDB als ze al bekend is (zie build198.js)
+      var own = !!img, A198 = B.b198;
+      if (!img && A198) img = A198.cached(p.title || '');
       var art = h('div.gd-tile-art' + (img ? '' : '.noimg'));
       art.style.background = G.tileGradient(B.chanName(ch.name));
-      if (img) {
-        var im = U.img(img, 'gd-tile-img', '');
-        art.appendChild(im);
-        // laden mislukt = zelfde als geen afbeelding
-        var obs = new MutationObserver(function () { if (im.classList.contains('noimg')) { art.classList.add('noimg'); art.appendChild(logoBox(ch, 'tilebig')); obs.disconnect(); } });
+      /** Afbeelding op de tegel zetten (laden mislukt = zelfde als geen afbeelding). */
+      function putImage(url, atStart) {
+        var im = U.img(url, 'gd-tile-img', '');
+        var lg = h('div.gd-tile-logo', [U.img(ch.logo, 'logo', '')]);
+        var first = art.firstChild;
+        if (atStart && first) { art.insertBefore(im, first); art.insertBefore(lg, first); } else { art.appendChild(im); art.appendChild(lg); }
+        var obs = new MutationObserver(function () {
+          if (im.classList.contains('noimg')) { art.classList.add('noimg'); art.insertBefore(logoBox(ch, 'tilebig'), art.firstChild); if (lg.parentNode) lg.parentNode.removeChild(lg); obs.disconnect(); }
+        });
         obs.observe(im, { attributes: true, attributeFilter: ['class'] });
-        art.appendChild(h('div.gd-tile-logo', [U.img(ch.logo, 'logo', '')]));
-      } else art.appendChild(logoBox(ch, 'tilebig'));
+      }
+      if (img) putImage(img, false); else art.appendChild(logoBox(ch, 'tilebig'));
       art.appendChild(h('span.gd-nu', [h('i'), L('Now')]));
       art.appendChild(h('div.card-progress.inline.gd-tile-prog', [h('div', { style: { width: pct(p, now) } })]));
-      return h('button.gd-tile', { type: 'button', 'aria-current': 'true', 'aria-label': L('Now') + ' ' + B.fmtTime(p.start) + ' ' + B.showName(p.title || '') }, [
+      var btn = h('button.gd-tile', { type: 'button', 'aria-current': 'true', 'aria-label': L('Now') + ' ' + B.fmtTime(p.start) + ' ' + B.showName(p.title || '') }, [
         art,
         h('span.gd-tile-meta', [h('span.gd-t.now', B.fmtTime(p.start)), h('span.gd-ti', B.showName(p.title || ''))])
       ]);
+      // build 198: alleen als de tegel in beeld is om de afbeelding vragen (begrensd, gecachet, elke minuut opnieuw door minute())
+      if (!own && !img && A198 && A198.key(p.title || '')) {
+        var ask = function () {
+          A198.request(p.title || '', function (url) {
+            if (!art.isConnected || !art.classList.contains('noimg') || art.querySelector('.gd-tile-img')) return;
+            var lb = art.querySelector('.gd-logo');
+            if (lb && lb.parentNode) lb.parentNode.removeChild(lb);
+            art.classList.remove('noimg');
+            putImage(url, true);
+          });
+        };
+        if (window.IntersectionObserver) {
+          var io = new IntersectionObserver(function (es) {
+            if (es.some(function (e) { return e.isIntersecting; })) { ask(); io.disconnect(); }
+          }, { rootMargin: '120px' });
+          io.observe(btn);
+        } else ask();
+      }
+      return btn;
     }
     /** Programmaregels: tijd + titel met haarlijn; het lopende programma als tegel; voorbij gedimd met terugkijk-icoon; bel. */
     function fillRows(box, ch, scroll) {
