@@ -83,6 +83,30 @@
 
   function lang() { return B.lang === 'nl' ? 'nl' : 'en'; }
 
+  /**
+   * Build 199: de aflevering van de tegel afspelen, vanaf het begin, via de server van de serie (episodeItem neemt _src van de
+   * aflevering of serie mee, dus de actieve server wisselt niet). Vergrendeld (pincode) of een profiel met leeftijdsgrens:
+   * de seriepagina (daar zit de controle). Mislukt iets: de seriepagina met een melding, nooit stil niets.
+   */
+  function openSeries(s) { try { B.ui.router.go(S.titleLink('series', s).slice(1)); } catch (e) { B.log('b199', e); } }
+  function playNew(c, card) {
+    var s = c.series, locked = false, limited = false;
+    try { locked = !!(B.b176ui && B.b176ui.isLocked && B.b176ui.isLocked(s, 'series')); } catch (e) { locked = true; }
+    try { var pr = B.app && B.app.profile; limited = !!(pr && D.ageLimit && D.ageLimit(pr) != null); } catch (e) { limited = true; }
+    var B9 = B.b199;
+    if (!B9 || B9.route(!!s, !!c.ep, locked, limited) !== 'play') { openSeries(s); return; }
+    try {
+      var r = s.episodes && s.episodes.length ? { episodes: s.episodes } : Lib.episodeCache[epCacheKey(s)];
+      var eps = (r && r.episodes) || [];
+      var e = B9.find(eps, c.ep.season, c.ep.number) || c.ep;
+      B.player.playVOD(B.player.episodeItem(e, s), { episodes: eps, series: s, resume: 0 });
+    } catch (err) {
+      B.log('b199', err);
+      try { B.ui.toast(B.L('Something went wrong. Please try again.')); } catch (e2) { /* stil */ }
+      openSeries(s);
+    }
+  }
+
   var baseCards = S.continueCards;
   S.continueCards = function (max) {
     max = max || 20;
@@ -91,10 +115,17 @@
     var extra = [];
     try { extra = S.newEpisodeEntries(); } catch (e) { B.log('b195', e); }
     extra.slice(0, max - cards.length).forEach(function (c) {
-      cards.push(S.posterCard(c.series, 'series', {
+      var card = S.posterCard(c.series, 'series', {
         continueKeys: [], badge: P.label(c.ep, lang()),
         newEpisode: { remove: function () { var d = dismissed(); d[c.key] = P.dismissKey(c.ep); try { B.store.set(dkey(), d); } catch (e) { /* stil */ } B.emit('b195'); } }
-      }));
+      });
+      // build 199: een tik speelt de aflevering van de tegel af (niet alleen de seriepagina openen)
+      card.addEventListener('click', function (ev) {
+        if (ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        playNew(c, card);
+      }, true);
+      cards.push(card);
     });
     return cards;
   };
