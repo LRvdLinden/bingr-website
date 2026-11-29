@@ -357,7 +357,13 @@
   // build 154: ook via de inhoudssleutels (gezien op een andere server) en Trakt-gezien als dezelfde sleutels
   S.movieWatched = function (m) { return D.movieWatched(m) || B.trakt.isMovieWatched(m); };
   /** build 154: serie gezien (w:s: in het profiel, of alle uitgezonden afleveringen op Trakt). */
-  S.seriesWatched = function (s) { return D.seriesWatched(s) || B.trakt.isSeriesWatched(s); };
+  S.seriesWatched = function (s) {
+    var stored = D.seriesWatched(s) || B.trakt.isSeriesWatched(s);
+    if (!stored || !B.b200) return stored;
+    // build 200: alleen bekeken als alle reguliere afleveringen die nu bestaan bekeken zijn (een nieuwe aflevering haalt het vinkje weg)
+    var r = s.episodes && s.episodes.length ? { episodes: s.episodes } : (Lib.episodeCache && Lib.episodeCache[(s._src ? String(s._src.id).toLowerCase() + '|' : '') + s.id]);
+    return B.b200.seriesWatched(true, (r && r.episodes) || [], function (e) { return S.episodeWatched(s, e); });
+  };
   /** build 154: aflevering gezien (eigen id, ep:<serie>|s-e, inhoudssleutels of Trakt). */
   S.episodeWatched = function (series, ep) { return D.episodeWatched(series, ep) || (!!series && B.trakt.isEpisodeWatched(series, ep.season, ep.number)); };
   /**
@@ -1548,7 +1554,7 @@
     var pg = { el: el };
     var x = null, episodes = [], season = null, currentEp = null, versions = [], alts = [];
     var tabBar = null, trailersPanel = null, tabCur = null, recsCount = 0;
-    var buttons, epsEl, seasonSel, trailerBtnSlot, meta, langEl, plot, watchLine, seasonToggle, creditsSlot, extraSlot;
+    var buttons, epsEl, seasonSel, trailerBtnSlot, meta, langEl, plot, watchLine, seasonToggle, creditsSlot, extraSlot, shareEl;
     // build 128: titel van een andere server (?s=<server>): via die server, zonder de actieve te wisselen
     var other = r.query.s && B.xs && !B.xs.isActive(r.query.s) ? D.sourceById(r.query.s) : null;
     var stremio = (other || Lib.source) && (other || Lib.source).kind === 'Stremio';
@@ -1879,12 +1885,60 @@
           h('span.muted.small', L('%d min left', Math.max(1, Math.round((p2.position / p2.fraction - p2.position) / 60))))]));
       }
     }
+    /** Build 200: aantal bekeken en totaal van een seizoen (voor de status in de seizoenkeuze en de voortgang). */
+    function seasonCount(sn) {
+      var n = 0, m = 0;
+      episodes.forEach(function (e) { if (e.season === sn) { m++; if (epWatched(e)) n++; } });
+      return { n: n, m: m };
+    }
+    function seasonStatus(c) {
+      var st = B.b200 ? B.b200.seasonState(c.n, c.m) : 'none';
+      return st === 'all' ? L('All watched') : st === 'partial' ? L('%d of %d watched', c.n, c.m) : L('Not watched yet');
+    }
+    function chooseSeason(sn) {
+      season = sn;
+      var inSeason = episodes.filter(function (e) { return e.season === season; });
+      if (inSeason.indexOf(currentEp) < 0) {
+        var withP = inSeason.filter(function (e) { return D.progress(e.id); })[0];
+        currentEp = withP || inSeason.filter(function (e) { return !epWatched(e); })[0] || inSeason[0] || currentEp;
+      }
+      drawSeasons(); drawEpisodes(); drawButtons(); loadTrailer();
+    }
+    // build 200: seizoenkeuze: pil (zonder rand) met menu eronder; op een telefoon een bottom sheet met status per seizoen
+    function closeSeasonMenu() {
+      var o = seasonSel && seasonSel.querySelector('.dt-sp-menu'); if (o) o.remove();
+      var b = seasonSel && seasonSel.querySelector('.dt-sp-back'); if (b) b.remove();
+      var pill = seasonSel && seasonSel.querySelector('.dt-sp-pill'); if (pill) pill.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('keydown', spKey, true);
+    }
+    function spKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeSeasonMenu(); var p = seasonSel.querySelector('.dt-sp-pill'); if (p) p.focus(); } }
+    function openSeasonMenu() {
+      if (seasonSel.querySelector('.dt-sp-menu')) { closeSeasonMenu(); return; }
+      var items = seasons().map(function (sn) {
+        var c = seasonCount(sn), all = B.b200 && B.b200.seasonState(c.n, c.m) === 'all';
+        var b = h('button.dt-sp-item' + (sn === season ? '.sel' : ''), { type: 'button', role: 'option', 'aria-selected': sn === season ? 'true' : 'false' }, [
+          h('span.dt-sp-txt', [h('span.dt-sp-name', L('Season %d', sn)), h('span.dt-sp-st', seasonStatus(c))]),
+          all ? h('span.dt-sp-ok', [U.icon('check')]) : null]);
+        b.addEventListener('click', function () { closeSeasonMenu(); if (sn !== season) chooseSeason(sn); });
+        return b;
+      });
+      var menu = h('div.dt-sp-menu', { role: 'listbox', 'aria-label': L('Season') }, items);
+      var back = h('div.dt-sp-back');
+      back.addEventListener('click', closeSeasonMenu);
+      seasonSel.appendChild(back); seasonSel.appendChild(menu);
+      seasonSel.querySelector('.dt-sp-pill').setAttribute('aria-expanded', 'true');
+      document.addEventListener('keydown', spKey, true);
+      var sel = menu.querySelector('.sel') || menu.firstChild; if (sel && sel.focus) sel.focus();
+    }
     function drawSeasons() {
+      closeSeasonMenu();
       U.clear(seasonSel);
       var ss = seasons();
       if (ss.length <= 1) { seasonSel.style.display = 'none'; if (ss.length) seasonSel.parentNode.querySelector('.dt-eps-title').textContent = L('Season %d', ss[0]); return; }
       seasonSel.style.display = '';
-      ss.forEach(function (sn) { var o = h('option', { value: String(sn) }, L('Season %d', sn)); if (sn === season) o.selected = true; seasonSel.appendChild(o); });
+      var pill = h('button.dt-sp-pill', { type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' }, [h('span', L('Season %d', season)), U.icon('chevronDown')]);
+      pill.addEventListener('click', openSeasonMenu);
+      seasonSel.appendChild(pill);
     }
     function pctWatched(list) { if (!list.length) return 0; var n = 0; list.forEach(function (e) { if (epWatched(e)) n++; }); return n / list.length; }
     function drawEpisodes() {
@@ -1893,13 +1947,13 @@
       var inSeason = episodes.filter(function (e) { return e.season === season; });
       // hoeveel van de serie (en van dit seizoen) je al gezien hebt, en het hele seizoen in één keer afvinken
       U.clear(watchLine);
-      var fAll = pctWatched(episodes), fSeason = pctWatched(inSeason);
-      if (fAll > 0) {
-        watchLine.appendChild(h('div.dt-watchline', [h('span.muted.small', L('%d%% of the series watched', Math.round(fAll * 100))),
-          h('div.card-progress.inline', [h('div', { style: { width: Math.round(fAll * 100) + '%' } })])]));
-        if (seasons().length > 1 && fSeason > 0) watchLine.appendChild(h('div.dt-watchline', [h('span.muted.small', L('Season %d · %d%% watched', season, Math.round(fSeason * 100))),
-          h('div.card-progress.inline', [h('div', { style: { width: Math.round(fSeason * 100) + '%' } })])]));
-      }
+      var fAll = pctWatched(episodes), fSeason = pctWatched(inSeason), sc = seasonCount(season);
+      // build 200: de serie-voortgang alleen als kleine grijze regel bij de titel (geen balk)
+      shareEl.textContent = fAll > 0 ? L('%d%% of the series watched', Math.round(fAll * 100)) : '';
+      // build 200: één voortgang: "N van M bekeken · seizoen X" met één dunne balk (op een telefoon zonder "· seizoen X")
+      if (inSeason.length) watchLine.appendChild(h('div.dt-watchline', [
+        h('span.dt-wl-full', L('%d of %d watched · season %d', sc.n, sc.m, season)), h('span.dt-wl-short', L('%d of %d watched', sc.n, sc.m)),
+        h('div.card-progress.inline', [h('div', { style: { width: Math.round(fSeason * 100) + '%' } })])]));
       U.clear(seasonToggle);
       if (inSeason.length) {
         var all = fSeason >= 1;
@@ -1971,7 +2025,7 @@
       pg.title = B.showName(x.title);
       document.title = pg.title + ' · Bingr';
       listKey = S.keyOf(x);
-      meta = h('div.dt-meta'); langEl = h('div.dt-lang'); plot = h('p.dt-plot', x.plot || '');
+      meta = h('div.dt-meta'); shareEl = h('div.dt-share.muted.small'); langEl = h('div.dt-lang'); plot = h('p.dt-plot', x.plot || '');
       creditsSlot = h('div.dt-credits-slot'); extraSlot = h('div.dt-extra-slot');
       // build 179: meer beoordelingen (#9) en duim omhoog/omlaag (#11)
       var b179 = B.b179ui, ratingsSlot = h('div.dt-ratings-slot'), tmdbNow = B.int(x.tmdb || x.tmdbID) || null;
@@ -1994,7 +2048,7 @@
       el.appendChild(h('div.dt-bg', [U.img(x.poster, 'hero-img')]));
       el.appendChild(h('div.dt-shade'));
       el.appendChild(h('div.dt-top', [back, h('div.dt-poster', [U.img(x.poster, 'poster', x.title)]),
-        h('div.dt-info', [h('div.hero-kind', isShow ? L('SERIES') : L('FILM')), h('h1.dt-title', B.showName(x.title)), meta, ratingsSlot, langEl, plot, creditsSlot, buttons, thumbsEl])]));
+        h('div.dt-info', [h('div.hero-kind', isShow ? L('SERIES') : L('FILM')), h('h1.dt-title', B.showName(x.title)), meta, shareEl, ratingsSlot, langEl, plot, creditsSlot, buttons, thumbsEl])]));
       if (tmdbNow) drawRatings(tmdbNow);
       // build 191: tabbladen Afleveringen / Meer zoals dit / Trailers (alleen met inhoud)
       tabBar = h('div.dt-tabs', { role: 'tablist' });
@@ -2003,20 +2057,11 @@
       el.appendChild(tabBar);
       el.appendChild(trailersPanel);
       if (isShow) {
-        seasonSel = h('select.dt-season', { 'aria-label': L('Season') });
-        seasonSel.addEventListener('change', function () {
-          season = parseInt(seasonSel.value, 10);
-          var inSeason = episodes.filter(function (e) { return e.season === season; });
-          if (inSeason.indexOf(currentEp) < 0) {
-            var withP = inSeason.filter(function (e) { return D.progress(e.id); })[0];
-            currentEp = withP || inSeason.filter(function (e) { return !epWatched(e); })[0] || inSeason[0] || currentEp;
-          }
-          drawEpisodes(); drawButtons(); loadTrailer();
-        });
+        seasonSel = h('div.dt-sp');
         epsEl = h('div.dt-eps');
         watchLine = h('div.dt-watch');
         seasonToggle = h('span.dt-season-tg');
-        el.appendChild(h('section.dt-episodes', [h('div.dt-eps-head', [h('h2.dt-eps-title', L('Episodes')), seasonSel, seasonToggle]), watchLine, epsEl]));
+        el.appendChild(h('section.dt-episodes', [h('div.dt-eps-head', [h('h2.dt-eps-title', L('Episodes')), seasonSel, watchLine, seasonToggle]), epsEl]));
       }
       metaText();
       drawLang();
