@@ -129,6 +129,7 @@
 <script src="../assets/config.js"></script>
 <script src="../assets/js/account.js?v=141"></script>
 <script src="../assets/js/auth-forms.js?v=5"></script>
+<script src="../assets/js/premium.js?v=200"></script>
 <script>
 const { sb, params, $, t, pwToggles, busy, cfg, lang } = Bingr;
 const tr = t({
@@ -281,6 +282,11 @@ function show(id) { ["auth", "link", "done", "confirm"].forEach((s) => $(s).clas
 const errText = (e) => BingrAuth.errText(e, tr);
 async function refresh() {
   const { data } = await sb.auth.getSession();
+  // build 200: een account zonder plan kan geen tv koppelen: eerst de plankeuze (een plan, ook via Apple, of een oud gratis account gaat door)
+  if (data.session) {
+    const chk = await BingrPremium.checkPlan(data.session);
+    if (chk.gate === "plan") { location.replace("../upgrade/?need=plan"); return; }
+  }
   if (data.session) { $("who").textContent = data.session.user.email; show("link"); if ($("code").value.length === 7) { $("linkBtn").focus(); nameFor = ""; lookup(); } else $("code").focus(); }
   else show("auth");
 }

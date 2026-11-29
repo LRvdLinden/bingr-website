@@ -270,7 +270,8 @@
 <script src="../assets/js/auth-forms.js?v=5"></script>
 <script src="../assets/js/userbtn.js?v=197" data-base="../"></script>
 <script src="../assets/js/stats.js?v=68"></script>
-<script src="../assets/js/console.js?v=164"></script>
+<script src="../assets/js/premium.js?v=200"></script>
+<script src="../assets/js/console.js?v=200"></script>
 <script>
 const { sb, $, t, pwToggles, busy, cfg, lang } = Bingr;
 const tr = t({
@@ -301,7 +302,15 @@ const tr = t({
         oneServer:"1 server", unlimitedServers:"onbeperkt servers", nServers:"%d servers", upgrade:"Upgrade", planDetails:"Bekijk abonnementen", bought:"Gekocht op %s.", receipt:"Kwitantie",
         lifeIncluded:"Statistieken, Nu aan het kijken, Trakt, thema's, Verder kijken, kinderprofielen en OpenSubtitles staan aan.", freeMissing:"Statistieken, Nu aan het kijken, Trakt, thema's, Verder kijken, kinderprofielen en OpenSubtitles horen bij Lifetime (eenmalig € 4,99).",
         lockedStats:"Statistieken horen bij Lifetime", lockedWatching:"Nu aan het kijken hoort bij Lifetime", lockedHistory:"Kijkgeschiedenis hoort bij Lifetime",
-        lockedText:"Eenmalig € 4,99, voor je hele account. Je kijktijd wordt al bijgehouden: na het upgraden staat alles er meteen.", upgradeCta:"Upgrade naar Lifetime" },
+        lockedText:"Eenmalig € 4,99, voor je hele account. Je kijktijd wordt al bijgehouden: na het upgraden staat alles er meteen.", upgradeCta:"Upgrade naar Lifetime",
+        // build 200 (Bingr Premium): teksten voor accounts waar Premium geldt; de prijzen staan op de plankeuze (/upgrade/), nooit hier
+        noPlan:"Geen plan", premName:"Premium", freeUntil:"Gratis (tot %s)", planFree:"Je account is gratis tot %s. Daarna heb je een plan nodig om Bingr te blijven gebruiken.",
+        premMissing:"Statistieken, Nu aan het kijken, Trakt, thema's, Verder kijken, kinderprofielen en OpenSubtitles horen bij Premium (abonnement of Lifetime).",
+        premIncluded:"Alles van Bingr staat aan, op al je apparaten.", noPlanText:"Je hebt een plan nodig om Bingr te gebruiken. Kies een abonnement (met 3 dagen gratis proef) of Lifetime.",
+        choosePlan:"Kies een plan", viewPlans:"Bekijk plannen", managePlan:"Abonnement beheren", trialUntil:"Gratis proef tot %s", pastDue:"Betaling mislukt: werk je betaalmethode bij vóór %s",
+        renews:"Verlengt op %s", ends:"Loopt af op %s",
+        lockedStatsP:"Statistieken horen bij Premium", lockedWatchingP:"Nu aan het kijken hoort bij Premium", lockedHistoryP:"Kijkgeschiedenis hoort bij Premium",
+        lockedTextP:"Met een abonnement of Lifetime staat alles er meteen. Je kijktijd wordt al bijgehouden.", upgradeCtaP:"Bekijk plannen" },
   en: { docTitle:"My Bingr", tooLarge:"Too large to save.", loadFailed:"Couldn't load this. Refresh the page to try again.", watching:"Watching now", watchingCount:"%d of %d screens watching now", watchingFor:"watching for %s", signedInSince:"signed in since %s", nobodyWatching:"Nobody is watching right now.",
         historyTitle:"Watch history (7 days)", historyHelp:"What was watched per profile and device", statsTitle:"Statistics", statsHelp:"How much each profile watches: per day, month or year, with your most watched titles", noHistory:"Nothing watched in the last 7 days.", today:"Today", minutes:"%d min", hours:"%d h %m min",
         servers:"Servers and playlists", serversHelp:"Changes reach all your devices within a few minutes. Add Plex, Jellyfin, Emby and Stremio in the app.", addServer:"Add server", editServer:"Edit server",
@@ -329,7 +338,14 @@ const tr = t({
         oneServer:"1 server", unlimitedServers:"unlimited servers", nServers:"%d servers", upgrade:"Upgrade", planDetails:"View plans", bought:"Bought on %s.", receipt:"Receipt",
         lifeIncluded:"Statistics, Watching now, Trakt, themes, Continue watching, kids profiles and OpenSubtitles are unlocked.", freeMissing:"Statistics, Watching now, Trakt, themes, Continue watching, kids profiles and OpenSubtitles are part of Lifetime (one-time €4.99).",
         lockedStats:"Statistics are part of Lifetime", lockedWatching:"Watching now is part of Lifetime", lockedHistory:"Watch history is part of Lifetime",
-        lockedText:"A one-time €4.99, for your whole account. Your watch time is already being recorded: after upgrading, everything is there right away.", upgradeCta:"Upgrade to Lifetime" }
+        lockedText:"A one-time €4.99, for your whole account. Your watch time is already being recorded: after upgrading, everything is there right away.", upgradeCta:"Upgrade to Lifetime",
+        noPlan:"No plan", premName:"Premium", freeUntil:"Free (until %s)", planFree:"Your account is free until %s. After that you need a plan to keep using Bingr.",
+        premMissing:"Statistics, Watching now, Trakt, themes, Continue watching, kids profiles and OpenSubtitles are part of Premium (subscription or Lifetime).",
+        premIncluded:"Everything in Bingr is unlocked, on all your devices.", noPlanText:"You need a plan to use Bingr. Choose a subscription (with a 3-day free trial) or Lifetime.",
+        choosePlan:"Choose a plan", viewPlans:"View plans", managePlan:"Manage subscription", trialUntil:"Free trial until %s", pastDue:"Payment failed: update your payment method before %s",
+        renews:"Renews on %s", ends:"Ends on %s",
+        lockedStatsP:"Statistics are part of Premium", lockedWatchingP:"Watching now is part of Premium", lockedHistoryP:"Watch history is part of Premium",
+        lockedTextP:"With a subscription or Lifetime everything is there right away. Your watch time is already being recorded.", upgradeCtaP:"View plans" }
 });
 pwToggles(tr);
 const loc = lang === "nl" ? "nl-NL" : "en-GB";
@@ -486,20 +502,58 @@ async function loadDevices() {
     try { await call("remove_device", { device_id: b.dataset.id }); loadDevices(); } catch (e) { $("accErr").textContent = tr("generic"); b.disabled = false; }
   });
 }
-// Abonnement (device-auth `entitlements`, platform web): Gratis of Lifetime met de limieten; null bij een fout
-async function loadPlan() {
-  let e = null;
-  try { e = await call("entitlements", { platform: "web" }); }
-  catch (err) { if (err.message === "banned" || err.message === "signed_out") throw err; $("plan").innerHTML = `<p class="muted">${tr("loadFailed")}</p>`; return null; }
-  const life = e.plan === "lifetime", l = e.limits || {};
+// Abonnement (device-auth `entitlements`, platform web). Build 200: met Premium (premium.enabled) een abonnement (met proef) of
+// Lifetime, of "Gratis (tot ...)" voor een oud account; zonder Premium zoals voorheen Gratis of Lifetime. Een account zonder
+// plan komt hier niet: load() stuurt het naar /upgrade/ (BingrPremium.gate). `ent` is al opgehaald (null = opnieuw proberen).
+const fmtLong = (x) => new Date(x).toLocaleDateString(loc, { day: "numeric", month: "long", year: "numeric" });
+function premStatus(v) {
+  if (v.status === "trialing" && v.trial_until) return tr("trialUntil").replace("%s", fmtLong(v.trial_until));
+  if ((v.status === "past_due" || v.status === "grace") && v.expires_at) return tr("pastDue").replace("%s", fmtLong(v.expires_at));
+  if (v.expires_at) return tr(v.will_renew ? "renews" : "ends").replace("%s", fmtLong(v.expires_at));
+  return "";
+}
+// einddatum van het gratis model voor oude accounts (billing `config` premium.existing_from); null als onbekend
+async function legacyEnd() {
+  try { const c = await BingrPremium.fetchConfig(); const d = c && c.premium && c.premium.existing_from; return d && isFinite(Date.parse(d)) ? d : null; } catch (e) { return null; }
+}
+async function loadPlan(e) {
+  if (!e) {
+    try { e = await call("entitlements", { platform: "web" }); }
+    catch (err) { if (err.message === "banned" || err.message === "signed_out") throw err; $("plan").innerHTML = `<p class="muted">${tr("loadFailed")}</p>`; return null; }
+  }
+  const p = e.premium, premOn = !!(p && p.enabled);
+  window.BINGR_PREMIUM_UI = premOn;
+  const l = e.limits || {};
   const srv = l.servers == null ? tr("unlimitedServers") : l.servers === 1 ? tr("oneServer") : tr("nServers").replace("%d", l.servers);
-  const ic = life ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M9.5924 3.20027C9.34888 3.4078 9.22711 3.51158 9.09706 3.59874C8.79896 3.79854 8.46417 3.93721 8.1121 4.00672C7.95851 4.03705 7.79903 4.04977 7.48008 4.07522C6.6787 4.13918 6.278 4.17115 5.94371 4.28923C5.17051 4.56233 4.56233 5.17051 4.28923 5.94371C4.17115 6.278 4.13918 6.6787 4.07522 7.48008C4.04977 7.79903 4.03705 7.95851 4.00672 8.1121C3.93721 8.46417 3.79854 8.79896 3.59874 9.09706C3.51158 9.22711 3.40781 9.34887 3.20027 9.5924C2.67883 10.2043 2.4181 10.5102 2.26522 10.8301C1.91159 11.57 1.91159 12.43 2.26522 13.1699C2.41811 13.4898 2.67883 13.7957 3.20027 14.4076C3.40778 14.6511 3.51158 14.7729 3.59874 14.9029C3.79854 15.201 3.93721 15.5358 4.00672 15.8879C4.03705 16.0415 4.04977 16.201 4.07522 16.5199C4.13918 17.3213 4.17115 17.722 4.28923 18.0563C4.56233 18.8295 5.17051 19.4377 5.94371 19.7108C6.278 19.8288 6.6787 19.8608 7.48008 19.9248C7.79903 19.9502 7.95851 19.963 8.1121 19.9933C8.46417 20.0628 8.79896 20.2015 9.09706 20.4013C9.22711 20.4884 9.34887 20.5922 9.5924 20.7997C10.2043 21.3212 10.5102 21.5819 10.8301 21.7348C11.57 22.0884 12.43 22.0884 13.1699 21.7348C13.4898 21.5819 13.7957 21.3212 14.4076 20.7997C14.6511 20.5922 14.7729 20.4884 14.9029 20.4013C15.201 20.2015 15.5358 20.0628 15.8879 19.9933C16.0415 19.963 16.201 19.9502 16.5199 19.9248C17.3213 19.8608 17.722 19.8288 18.0563 19.7108C18.8295 19.4377 19.4377 18.8295 19.7108 18.0563C19.8288 17.722 19.8608 17.3213 19.9248 16.5199C19.9502 16.201 19.963 16.0415 19.9933 15.8879C20.0628 15.5358 20.2015 15.201 20.4013 14.9029C20.4884 14.7729 20.5922 14.6511 20.7997 14.4076C21.3212 13.7957 21.5819 13.4898 21.7348 13.1699C22.0884 12.43 22.0884 11.57 21.7348 10.8301C21.5819 10.5102 21.3212 10.2043 20.7997 9.5924C20.5922 9.34887 20.4884 9.22711 20.4013 9.09706C20.2015 8.79896 20.0628 8.46417 19.9933 8.1121C19.963 7.95851 19.9502 7.79903 19.9248 7.48008C19.8608 6.6787 19.8288 6.278 19.7108 5.94371C19.4377 5.17051 18.8295 4.56233 18.0563 4.28923C17.722 4.17115 17.3213 4.13918 16.5199 4.07522C16.201 4.04977 16.0415 4.03705 15.8879 4.00672C15.5358 3.93721 15.201 3.79854 14.9029 3.59874C14.7729 3.51158 14.6511 3.40781 14.4076 3.20027C13.7957 2.67883 13.4898 2.41811 13.1699 2.26522C12.43 1.91159 11.57 1.91159 10.8301 2.26522C10.5102 2.4181 10.2043 2.67883 9.5924 3.20027ZM16.3735 9.86314C16.6913 9.5453 16.6913 9.03 16.3735 8.71216C16.0557 8.39433 15.5403 8.39433 15.2225 8.71216L10.3723 13.5624L8.77746 11.9676C8.45963 11.6498 7.94432 11.6498 7.62649 11.9676C7.30866 12.2854 7.30866 12.8007 7.62649 13.1186L9.79678 15.2889C10.1146 15.6067 10.6299 15.6067 10.9478 15.2889L16.3735 9.86314Z"/></svg>'
+  const sub = premOn && p.active === true && (p.source === "stripe" || p.source === "apple");
+  const life = premOn ? p.active === true && !sub : e.plan === "lifetime";
+  const none = premOn && p.active !== true && e.access === "activate";
+  const ic = life || sub ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M9.5924 3.20027C9.34888 3.4078 9.22711 3.51158 9.09706 3.59874C8.79896 3.79854 8.46417 3.93721 8.1121 4.00672C7.95851 4.03705 7.79903 4.04977 7.48008 4.07522C6.6787 4.13918 6.278 4.17115 5.94371 4.28923C5.17051 4.56233 4.56233 5.17051 4.28923 5.94371C4.17115 6.278 4.13918 6.6787 4.07522 7.48008C4.04977 7.79903 4.03705 7.95851 4.00672 8.1121C3.93721 8.46417 3.79854 8.79896 3.59874 9.09706C3.51158 9.22711 3.40781 9.34887 3.20027 9.5924C2.67883 10.2043 2.4181 10.5102 2.26522 10.8301C1.91159 11.57 1.91159 12.43 2.26522 13.1699C2.41811 13.4898 2.67883 13.7957 3.20027 14.4076C3.40778 14.6511 3.51158 14.7729 3.59874 14.9029C3.79854 15.201 3.93721 15.5358 4.00672 15.8879C4.03705 16.0415 4.04977 16.201 4.07522 16.5199C4.13918 17.3213 4.17115 17.722 4.28923 18.0563C4.56233 18.8295 5.17051 19.4377 5.94371 19.7108C6.278 19.8288 6.6787 19.8608 7.48008 19.9248C7.79903 19.9502 7.95851 19.963 8.1121 19.9933C8.46417 20.0628 8.79896 20.2015 9.09706 20.4013C9.22711 20.4884 9.34887 20.5922 9.5924 20.7997C10.2043 21.3212 10.5102 21.5819 10.8301 21.7348C11.57 22.0884 12.43 22.0884 13.1699 21.7348C13.4898 21.5819 13.7957 21.3212 14.4076 20.7997C14.6511 20.5922 14.7729 20.4884 14.9029 20.4013C15.201 20.2015 15.5358 20.0628 15.8879 19.9933C16.0415 19.963 16.201 19.9502 16.5199 19.9248C17.3213 19.8608 17.722 19.8288 18.0563 19.7108C18.8295 19.4377 19.4377 18.8295 19.7108 18.0563C19.8288 17.722 19.8608 17.3213 19.9248 16.5199C19.9502 16.201 19.963 16.0415 19.9933 15.8879C20.0628 15.5358 20.2015 15.201 20.4013 14.9029C20.4884 14.7729 20.5922 14.6511 20.7997 14.4076C21.3212 13.7957 21.5819 13.4898 21.7348 13.1699C22.0884 12.43 22.0884 11.57 21.7348 10.8301C21.5819 10.5102 21.3212 10.2043 20.7997 9.5924C20.5922 9.34887 20.4884 9.22711 20.4013 9.09706C20.2015 8.79896 20.0628 8.46417 19.9933 8.1121C19.963 7.95851 19.9502 7.79903 19.9248 7.48008C19.8608 6.6787 19.8288 6.278 19.7108 5.94371C19.4377 5.17051 18.8295 4.56233 18.0563 4.28923C17.722 4.17115 17.3213 4.13918 16.5199 4.07522C16.201 4.04977 16.0415 4.03705 15.8879 4.00672C15.5358 3.93721 15.201 3.79854 14.9029 3.59874C14.7729 3.51158 14.6511 3.40781 14.4076 3.20027C13.7957 2.67883 13.4898 2.41811 13.1699 2.26522C12.43 1.91159 11.57 1.91159 10.8301 2.26522C10.5102 2.4181 10.2043 2.67883 9.5924 3.20027ZM16.3735 9.86314C16.6913 9.5453 16.6913 9.03 16.3735 8.71216C16.0557 8.39433 15.5403 8.39433 15.2225 8.71216L10.3723 13.5624L8.77746 11.9676C8.45963 11.6498 7.94432 11.6498 7.62649 11.9676C7.30866 12.2854 7.30866 12.8007 7.62649 13.1186L9.79678 15.2889C10.1146 15.6067 10.6299 15.6067 10.9478 15.2889L16.3735 9.86314Z"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
-  $("plan").innerHTML = `<div class="planrow${life ? " life" : ""}"><span class="pb">${ic}</span><div class="pt">
-      <div class="pn">${tr("planLabel").replace("%s", life ? tr("lifetime") : tr("free"))}</div>
-      <div class="pl">${esc(tr("planLimits").replace("%s", l.streams).replace("%d", l.devices).replace("%v", srv))}</div>
-      <div class="pl">${life ? tr("lifeIncluded") : tr("freeMissing")}</div><div class="pl" id="planBought"></div></div>
-    ${life ? `<a class="btn ghost sm" href="../upgrade/">${tr("planDetails")}</a>` : `<a class="btn red sm" href="../upgrade/">${tr("upgrade")}</a>`}</div>`;
+  let name, lines = [], btn;
+  const limits = esc(tr("planLimits").replace("%s", l.streams).replace("%d", l.devices).replace("%v", srv));
+  if (sub) {
+    name = tr("planLabel").replace("%s", BingrPremium.planName(p.plan, lang));
+    lines = [limits, esc(premStatus(p)), tr("premIncluded")];
+    btn = `<a class="btn ghost sm" href="../upgrade/">${tr("managePlan")}</a>`;
+  } else if (none) {
+    // niet bereikbaar via load() (die stuurt door naar /upgrade/); voor de zekerheid
+    name = tr("planLabel").replace("%s", tr("noPlan"));
+    lines = [tr("noPlanText")];
+    btn = `<a class="btn red sm" href="../upgrade/">${tr("choosePlan")}</a>`;
+  } else if (premOn && !life) {
+    // oud gratis account: gratis tot existing_from
+    const end = await legacyEnd();
+    name = tr("planLabel").replace("%s", end ? tr("freeUntil").replace("%s", fmtLong(end)) : tr("free"));
+    lines = [limits, tr("premMissing")].concat(end ? [tr("planFree").replace("%s", fmtLong(end))] : []);
+    btn = `<a class="btn red sm" href="../upgrade/">${tr("viewPlans")}</a>`;
+  } else {
+    name = tr("planLabel").replace("%s", life ? tr("lifetime") : tr("free"));
+    lines = [limits, life ? (premOn ? tr("premIncluded") : tr("lifeIncluded")) : tr("freeMissing")];
+    btn = life ? `<a class="btn ghost sm" href="../upgrade/">${tr("planDetails")}</a>` : `<a class="btn red sm" href="../upgrade/">${tr("upgrade")}</a>`;
+  }
+  $("plan").innerHTML = `<div class="planrow${life || sub ? " life" : ""}"><span class="pb">${ic}</span><div class="pt">
+      <div class="pn">${esc(name)}</div>${lines.map((x) => `<div class="pl">${x}</div>`).join("")}<div class="pl" id="planBought"></div></div>${btn}</div>`;
   if (life) planBought();
   return e;
 }
@@ -524,13 +578,19 @@ function bannedMsg() {
 async function load() {
   const { data } = await sb.auth.getSession();
   if (!data.session) return show("auth");
+  // build 200: zonder plan is Mijn Bingr niet bereikbaar; alleen de plankeuze (/upgrade/). Een plan (Lifetime, abonnement of proef,
+  // ook via Apple) of een oud gratis account gaat door. Geen antwoord van de server = doorgaan (de server weigert zelf).
+  show("loading");
+  let chk;
+  try { chk = await BingrPremium.checkPlan(data.session); } catch (e) { chk = { gate: "account", ent: null }; }
+  if (chk.gate === "plan") { location.replace("../upgrade/?need=plan"); return; }
   const email = data.session.user.email || "";
   $("who").textContent = email; BingrAvatar.paint($("ini"), email); show("acc"); $("accErr").textContent = "";
   // naam uit de sessie, daarna vers van de server (het beheer kan hem ook invullen)
   showName(data.session.user);
   sb.auth.getUser().then((r) => { if (r && r.data && r.data.user) showName(r.data.user); }).catch(() => {});
   BingrAvatar.refresh(data.session, () => BingrAvatar.paint($("ini"), email));
-  try { const [, , ent] = await Promise.all([loadProfiles(), loadDevices(), loadPlan()]); BingrConsole.loadAll(ent ? ent.features : null); }
+  try { const [, , ent] = await Promise.all([loadProfiles(), loadDevices(), loadPlan(chk.ent)]); BingrConsole.loadAll(ent ? ent.features : null); }
   catch (e) { if (e.message === "banned") { show("auth"); bannedMsg(); } else if (e.message === "signed_out") show("auth"); else $("accErr").textContent = tr("generic"); }
 }
 $("authForm").onsubmit = async (e) => {

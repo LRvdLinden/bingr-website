@@ -261,9 +261,11 @@ window.BingrConsole = (function () {
 
   // ---- slotje voor Lifetime-functies (Gratis)
   const LOCK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
+  // build 200: met Premium (abonnement of Lifetime) andere teksten en geen vaste prijs; de prijzen staan op /upgrade/
   function lock(id, key) {
-    $(id).innerHTML = `<div class="locked"><span class="lk">${LOCK}</span><div><b>${tr(key)}</b><p>${tr("lockedText")}</p>
-      <a class="btn red sm" href="../upgrade/">${tr("upgradeCta")}</a></div></div>`;
+    const p = window.BINGR_PREMIUM_UI === true, k = p ? key + "P" : key;
+    $(id).innerHTML = `<div class="locked"><span class="lk">${LOCK}</span><div><b>${tr(k)}</b><p>${tr(p ? "lockedTextP" : "lockedText")}</p>
+      <a class="btn red sm" href="../upgrade/">${tr(p ? "upgradeCtaP" : "upgradeCta")}</a></div></div>`;
   }
   const lockStreams = () => { $("streamCount").textContent = ""; lock("streams", "lockedWatching"); };
 

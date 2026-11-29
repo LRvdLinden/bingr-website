@@ -7,6 +7,7 @@
 //   BingrPremium.euro(cents, lang), savings(prices, plan), perMonth(prices, plan), planName(plan, lang)
 //   BingrPremium.screen(entitlements, now, offline) -> {blocked, paywall, trial_badge, manage} (gedeelde testgevallen, groep client)
 //   BingrPremium.wire(root, onPeriod)   -> schakelaar en toetsenbord
+//   BingrPremium.gate(entitlements)     -> "plan" (alleen plankeuze) of "account" (build 200); checkPlan(session) haalt ze op
 window.BingrPremium = (function () {
   "use strict";
   var PLANS = ["month", "half", "year"];
@@ -142,7 +143,26 @@ window.BingrPremium = (function () {
     var blocked = activate || lapsed;
     return { blocked: blocked, paywall: blocked ? (p.trial_eligible ? "trial" : "plans") : null, trial_badge: blocked && p.trial_eligible === true, manage: p.manage || null };
   }
+  /** Build 200: moet dit account eerst een plan kiezen? "plan" = alleen de plankeuze (/upgrade/), "account" = door naar Mijn Bingr.
+   *  Een plan is Lifetime (elke bron), een abonnement of lopende proef (Stripe of Apple) of een oud gratis account (access "full").
+   *  Een Apple-aankoop telt mee zodra de server hem kent (premium.active, source "apple"). Geen antwoord (null) = "account":
+   *  de server weigert zonder plan zelf (activation_required) bij servers toevoegen, tv koppelen en afspelen. */
+  function gate(ent) {
+    if (!ent || ent.access !== "activate") return "account";
+    var p = ent.premium;
+    return p && p.active === true ? "account" : "plan";
+  }
+  /** Haalt de entitlements (platform web) van het ingelogde account op: Promise<{gate, ent}>; bij een fout {gate: "account", ent: null}. */
+  function checkPlan(session) {
+    var cfg = window.BINGR_SUPABASE;
+    if (!session || !cfg || !cfg.url || typeof fetch !== "function") return Promise.resolve({ gate: "account", ent: null });
+    return fetch(cfg.url + "/functions/v1/device-auth", { method: "POST",
+      headers: { "Content-Type": "application/json", apikey: cfg.anonKey, Authorization: "Bearer " + session.access_token },
+      body: JSON.stringify({ action: "entitlements", platform: "web" }) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (ent) { return { gate: gate(ent), ent: ent }; }, function () { return { gate: "account", ent: null }; });
+  }
   function fetchConfig() { return window.BingrLifetime ? window.BingrLifetime.fetchConfig() : Promise.resolve(null); }
   return { PLANS: PLANS, parse: parse, pricing: pricing, wire: wire, euro: euro, savings: savings, perMonth: perMonth, planName: planName,
-    screen: screen, cleanPeriod: cleanPeriod, prices: prices, text: tr, fetchConfig: fetchConfig };
+    screen: screen, gate: gate, checkPlan: checkPlan, cleanPeriod: cleanPeriod, prices: prices, text: tr, fetchConfig: fetchConfig };
 })();

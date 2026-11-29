@@ -168,7 +168,7 @@
 <script src="../assets/js/userbtn.js?v=197" data-base="../"></script>
 <script src="../assets/js/plans.js?v=167"></script>
 <script src="../assets/js/lifetime.js?v=169"></script>
-<script src="../assets/js/premium.js?v=181"></script>
+<script src="../assets/js/premium.js?v=200"></script>
 <script src="../assets/js/funnel.js?v=193"></script>
 <script>
 // Upgrade naar Lifetime (docs/ACCOUNT.md in iptv-ios-appletv, "Abonnementen"). Ingelogd: huidig abonnement via device-auth
@@ -256,6 +256,7 @@ const ptr = t({
         needWaiver: "Vink eerst het vakje hierboven aan (Premium direct gebruiken, afstand herroepingsrecht). Daarna kun je een plan kiezen.",
         legal: "Op Premium en Lifetime zijn de <a href=\"../voorwaarden/\">algemene voorwaarden</a> van toepassing; zie ook de <a href=\"../privacy.html#betalen\">privacyverklaring</a>. Een abonnement verlengt automatisch tot je opzegt; opzeggen kan altijd via Abonnement beheren, tot het einde van de periode.",
         choose: "Kies een plan", chooseText: "Je gegevens zijn bewaard. Kies een plan om verder te kijken.", free: "Gratis",
+        needPlan: "Je hebt een plan nodig om Bingr te gebruiken. Kies een abonnement met 3 dagen gratis proef, of Lifetime. Daarna kun je je profielen, servers en apparaten beheren.", needTrial: "Je hebt een plan nodig om Bingr te gebruiken. Kies een abonnement (de eerste 3 dagen zijn gratis) of Lifetime. Daarna kun je je profielen, servers en apparaten beheren.", signOutBtn: "Uitloggen",
         renews: "Verlengt op %s", ends: "Loopt af op %s", trialUntil: "Gratis proef tot %s", pastDue: "Betaling mislukt: werk je betaalmethode bij vóór %s",
         manage: "Abonnement beheren", manageApple: "Je abonnement loopt via de App Store. Beheer het op je iPhone, iPad of Mac: Instellingen › je naam › Abonnementen.",
         haveP: "Je hebt Bingr Premium", havePText: "Alles van Bingr staat voor je aan, op al je apparaten.",
@@ -269,6 +270,7 @@ const ptr = t({
         needWaiver: "First tick the box above (use Premium right away, waive the right of withdrawal). Then you can choose a plan.",
         legal: "Premium and Lifetime are subject to the <a href=\"../voorwaarden/\">terms and conditions</a>; see also the <a href=\"../privacy.html#betalen-en\">privacy policy</a>. A subscription renews automatically until you cancel; you can cancel any time via Manage subscription, until the end of the period.",
         choose: "Choose a plan", chooseText: "Your data has been kept. Choose a plan to keep watching.", free: "Free",
+        needPlan: "You need a plan to use Bingr. Choose a subscription or Lifetime. After that you can manage your profiles, servers and devices.", needTrial: "You need a plan to use Bingr. Choose a subscription (the first 3 days are free) or Lifetime. After that you can manage your profiles, servers and devices.", signOutBtn: "Sign out",
         renews: "Renews on %s", ends: "Ends on %s", trialUntil: "Free trial until %s", pastDue: "Payment failed: update your payment method before %s",
         manage: "Manage subscription", manageApple: "Your subscription runs through the App Store. Manage it on your iPhone, iPad or Mac: Settings › your name › Subscriptions.",
         haveP: "You have Bingr Premium", havePText: "Everything in Bingr is unlocked for you, on all your devices.",
@@ -448,9 +450,14 @@ function renderPremium(e, opts) {
   $("current").classList.toggle("life", !!v.active);
   const activate = !v.active && e.access === "activate";
   const name = v.active ? PJ.planName(v.plan, lang) : activate ? ptr("choose") : ptr("free");
-  const extra = v.active ? `<div class="until">${premStatus(v)}</div>` : activate ? `<div class="until">${ptr("chooseText")}</div>` : "";
+  // build 200: een account dat nog nooit een plan had (geen bron) leest dat een plan nodig is; een verlopen plan: "je gegevens zijn bewaard".
+  // Zonder plan is dit de enige pagina: uitloggen kan hier.
+  const never = !v.source && v.status == null;
+  const extra = v.active ? `<div class="until">${premStatus(v)}</div>`
+    : activate ? `<div class="until">${ptr(never ? (v.trial_eligible ? "needTrial" : "needPlan") : "chooseText")}</div><div class="until"><button type="button" class="btn ghost sm" id="needSignOut">${ptr("signOutBtn")}</button></div>` : "";
   $("current").innerHTML = `<div class="badge">${v.active ? ICON_LIFE : ICON_FREE}</div><div class="t"><div class="k">${tr("yourPlan")}</div>
     <div class="v">${esc(name)}</div><div class="lim">${esc(limitsText(e))}</div>${extra}</div>`;
+  if ($("needSignOut")) $("needSignOut").onclick = async () => { await Bingr.hardSignOut(); location.replace(location.pathname); };
   if (sub) {
     const manage = v.manage === "stripe"
       ? `<div class="pp-manage"><button class="btn ghost sm" type="button" id="manageBtn">${ptr("manage")}</button></div><div id="manageErr" class="err" aria-live="polite"></div>`
