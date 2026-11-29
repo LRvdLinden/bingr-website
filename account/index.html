@@ -36,7 +36,7 @@
 /* profielen */
 .profiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:18px;margin-top:20px}
 .pf{text-align:center}
-.pf .pic{width:88px;height:88px;margin:0 auto 10px;border-radius:50%;overflow:hidden;display:grid;place-items:center;font-size:40px}
+.pf .pic{color:#fff;width:88px;height:88px;margin:0 auto 10px;border-radius:50%;overflow:hidden;display:grid;place-items:center;font-size:40px}
 .pf .pic img{width:100%;height:100%;object-fit:cover}
 .pf .n{font-size:15px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pf .k{font-size:12px;color:var(--sec)}
@@ -268,7 +268,7 @@
 <script src="../assets/config.js"></script>
 <script src="../assets/js/account.js?v=141"></script>
 <script src="../assets/js/auth-forms.js?v=5"></script>
-<script src="../assets/js/userbtn.js?v=146" data-base="../"></script>
+<script src="../assets/js/userbtn.js?v=197" data-base="../"></script>
 <script src="../assets/js/stats.js?v=68"></script>
 <script src="../assets/js/console.js?v=164"></script>
 <script>
@@ -362,9 +362,7 @@ const isWindows = (p) => /^windows$/i.test(p || "");
 const isAppleTV = (p) => /^(apple ?tv|tvos)$/i.test(String(p || "").trim());
 const devIcon = (p) => icons[isTizen(p) || isWebOS(p) ? "tizen" : isBrowser(p) ? "browser" : isWindows(p) ? "windows" : isAppleTV(p) ? "Apple TV" : p] || icons["Android TV"];
 const platLabel = (p) => isTizen(p) ? "Samsung TV" : isWebOS(p) ? "LG TV" : isBrowser(p) ? "Browser" : isWindows(p) ? "Windows" : (p || "");
-// zelfde iconen en kleuren als de apps (iOS-symboolnaam → emoji, kleurindex → verloop)
-const SYM = { tv:"📺", globe:"🌐", sportscourt:"⚽", crown:"👑", flame:"🔥", film:"🎬", popcorn:"🍿", star:"⭐", gamecontroller:"🎮", "moon.stars":"🌙", bolt:"⚡", heart:"❤️",
-  "waveform.path.ecg":"🎧", hare:"🐰", forward:"🚀", sparkle:"🌈", link:"🔗", "bubble.left":"💬", wifi:"📶", umbrella:"☂️", play:"▶️", "book.closed":"📕", person:"🧸", paintbrush:"🎭" };
+// zelfde iconen en kleuren als de apps (iOS-symboolnaam → SVG-pictogram via BingrSym in userbtn.js, kleurindex → verloop)
 const PAL = [["#E50914","#7A0008"],["#2563EB","#1E1B4B"],["#10B981","#064E3B"],["#F59E0B","#9A3412"],["#A855F7","#3B0764"],["#EC4899","#831843"],["#14B8A6","#0C4A6E"],["#64748B","#0F172A"]];
 const esc = BingrAuth.esc;
 function show(id) { ["auth", "acc", "loading"].forEach((s) => $(s).classList.toggle("hidden", s !== id)); }
@@ -398,7 +396,7 @@ function profileAvatar(id, name) {
   }
   if (PROF.photo[p.id]) return `<span class="pav" data-pid="${esc(p.id)}"><img src="${PROF.photo[p.id]}" alt=""></span>`;
   const av = p.avatar || {}, sym = av.symbol || "tv", pal = PAL[((av.colorIndex || 0) % PAL.length + PAL.length) % PAL.length];
-  const inner = sym.startsWith("kid") ? `<img src="../assets/img/${esc(sym)}.png" alt="">` : (av.emoji && !/^[a-z.]+$/.test(av.emoji) ? esc(av.emoji) : (SYM[sym] || "📺"));
+  const inner = sym.startsWith("kid") ? `<img src="../assets/img/${esc(sym)}.png" alt="">` : BingrSym.svg(sym, av.emoji);
   return `<span class="pav" data-pid="${esc(p.id)}" style="background:linear-gradient(135deg,${pal[0]},${pal[1]})">${inner}</span>`;
 }
 // Build 146: profielen alleen nog via device-auth (get_profiles / put_profiles; versleuteld op de server). Kent de functie
@@ -429,7 +427,7 @@ async function loadProfiles() {
   if (!list.length) { $("profiles").innerHTML = `<p class="muted" style="grid-column:1/-1">${tr("noProfiles")}</p>`; return; }
   $("profiles").innerHTML = list.map((p, i) => {
     const av = p.avatar || {}, sym = av.symbol || "tv", pal = PAL[((av.colorIndex || 0) % PAL.length + PAL.length) % PAL.length];
-    const inner = sym.startsWith("kid") ? `<img src="../assets/img/${esc(sym)}.png" alt="">` : (av.emoji && !/^[a-z.]+$/.test(av.emoji) ? esc(av.emoji) : (SYM[sym] || "📺"));
+    const inner = sym.startsWith("kid") ? `<img src="../assets/img/${esc(sym)}.png" alt="">` : BingrSym.svg(sym, av.emoji);
     return `<div class="pf"><div class="pic" id="pic${i}" style="background:linear-gradient(135deg,${pal[0]},${pal[1]})">${inner}</div>
       <div class="n">${esc(p.name)}</div><div class="k">${p.isMain ? tr("main") : p.kids ? tr("kids") : "&nbsp;"}</div>
       ${p.isMain || list.length < 2 ? "" : `<button class="mk" data-id="${esc(p.id)}" data-name="${esc(p.name)}">${tr("makeMain")}</button>`}</div>`;

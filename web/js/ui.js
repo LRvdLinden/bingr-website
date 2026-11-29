@@ -129,7 +129,24 @@
     // build 179: duim omhoog/omlaag (Voor jou)
     thumbUp: '<path d="M7 10v11H3V10h4z"/><path d="M7 10l4-8c1.7 0 3 1.3 3 3v4h5.5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.1 21H7"/>',
     speed: '<path d="M12 14l4-5"/><path d="M3.5 17a9 9 0 1 1 17 0"/><circle cx="12" cy="14" r="1.2"/>',
-    thumbDown: '<path d="M17 14V3h4v11h-4z"/><path d="M17 14l-4 8c-1.7 0-3-1.3-3-3v-4H4.5a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.9 3H17"/>'
+    thumbDown: '<path d="M17 14V3h4v11h-4z"/><path d="M17 14l-4 8c-1.7 0-3-1.3-3-3v-4H4.5a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.9 3H17"/>',
+    // build 197: pictogrammen voor profiel- en collectiesymbolen (in plaats van emoji) en de wis-toets van het pinpad
+    crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
+    flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.2 1.5 1 2.3 2 2.5C11 8.5 11 5.5 12 3z"/>',
+    popcorn: '<path d="M5 10h14l-1.8 11H6.8z"/><path d="M9 10l.6 11M15 10l-.6 11"/><circle cx="8" cy="7" r="2.3"/><circle cx="12" cy="5.5" r="2.5"/><circle cx="16" cy="7" r="2.3"/>',
+    gamepad: '<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7 10.5v4M5 12.5h4M15.5 11.5v.01M18 13.5v.01"/>',
+    moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
+    bolt: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>',
+    paw: '<circle cx="6.5" cy="10" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="14" cy="6" r="1.8"/><circle cx="17.5" cy="10" r="1.8"/><path d="M12 11.5c-3 0-5.5 3-5.5 5.3 0 2 1.7 2.7 3 2.2 1-.4 1.6-.6 2.5-.6s1.5.2 2.5.6c1.3.5 3-.2 3-2.2 0-2.3-2.5-5.3-5.5-5.3z"/>',
+    rocket: '<path d="M12 2.5c3.5 2 5.5 6 5 11l-2.5 2.5h-5L7 13.5c-.5-5 1.5-9 5-11z"/><circle cx="12" cy="9.5" r="1.6"/><path d="M7 14l-3 3.5 3.5-.5M17 14l3 3.5-3.5-.5M10 18.5L12 22l2-3.5"/>',
+    chat: '<path d="M4 5h16v11H10l-4.5 4V16H4z"/>',
+    wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.7 16a5 5 0 0 1 6.6 0M12 19.5v.01"/>',
+    umbrella: '<path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6.5a2 2 0 0 1-4 0M12 3v1"/>',
+    book: '<path d="M5 3.5h12.5A1.5 1.5 0 0 1 19 5v15H6.5A1.5 1.5 0 0 1 5 18.5z"/><path d="M5 18.5A1.5 1.5 0 0 1 6.5 17H19"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.2.2-2.5 1.6-2.5H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><path d="M7.5 11v.01M10 7.5v.01M14.5 7.5v.01"/>',
+    sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    backspace: '<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>'
   };
   U.icon = function (name, cls) {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -164,7 +181,7 @@
     favorite: function () { return [L('Add to favorites'), L('In favorites')]; }
   };
   /**
-   * Aan/uit-knop plus ↔ vinkje voor Mijn lijst (kind 'mylist') en favoriete zenders ('favorite'). fn() zet de waarde om
+   * Aan/uit-knop plus en vinkje voor Mijn lijst (kind 'mylist') en favoriete zenders ('favorite'). fn() zet de waarde om
    * en geeft de nieuwe staat terug; de knop blijft staan en alleen het icoon animeert (plus draait 90° weg, het vinkje
    * tekent zich, kleine bounce bij toevoegen). opts: zoals U.button, plus labels: [tekst uit, tekst aan] voor de knoptekst.
    */
@@ -386,13 +403,13 @@
     }
     input.addEventListener('input', function () { if (checking) { input.value = val; return; } val = input.value.replace(/\D/g, '').slice(0, 4); input.value = val; err.textContent = ''; draw(true); attempt(); });
     var pad = h('div.pin-pad');
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].forEach(function (k) {
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'DEL'].forEach(function (k) {
       if (!k) { pad.appendChild(h('span')); return; }
-      var b = h('button.pin-key', { type: 'button', 'aria-label': k === '⌫' ? L('Delete') : k }, k);
+      var b = h('button.pin-key', { type: 'button', 'aria-label': k === 'DEL' ? L('Delete') : k }, k === 'DEL' ? [U.icon('backspace')] : k);
       b.addEventListener('click', function () {
         if (checking) return;
-        if (k === '⌫') val = val.slice(0, -1); else if (val.length < 4) val += k;
-        input.value = val; err.textContent = ''; draw(k !== '\u232b'); attempt();
+        if (k === 'DEL') val = val.slice(0, -1); else if (val.length < 4) val += k;
+        input.value = val; err.textContent = ''; draw(k !== 'DEL'); attempt();
       });
       pad.appendChild(b);
     });
@@ -456,12 +473,12 @@
     input.addEventListener('input', function () { val = input.value.replace(/\D/g, '').slice(0, 3); typed(); });
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); check(); } });
     var pad = h('div.pin-pad');
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'OK', '0', '⌫'].forEach(function (k) {
-      var b = h('button.pin-key' + (k === 'OK' ? '.mg-ok' : ''), { type: 'button', 'aria-label': k === '⌫' ? L('Delete') : k }, k === 'OK' ? L('OK') : k);
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'OK', '0', 'DEL'].forEach(function (k) {
+      var b = h('button.pin-key' + (k === 'OK' ? '.mg-ok' : ''), { type: 'button', 'aria-label': k === 'DEL' ? L('Delete') : k }, k === 'OK' ? L('OK') : k === 'DEL' ? [U.icon('backspace')] : k);
       b.addEventListener('click', function () {
         if (k === 'OK') { check(); return; }
-        if (k === '⌫') val = val.slice(0, -1); else if (val.length < 3) val += k;
-        if (k === '⌫') { err.textContent = ''; draw(); } else typed();
+        if (k === 'DEL') val = val.slice(0, -1); else if (val.length < 3) val += k;
+        if (k === 'DEL') { err.textContent = ''; draw(); } else typed();
         try { input.focus({ preventScroll: true }); } catch (e) { /* stil */ }
       });
       pad.appendChild(b);

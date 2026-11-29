@@ -301,6 +301,13 @@
     if (k) return L(k === 'yesterday' ? 'Yesterday' : k === 'today' ? 'Today' : 'Tomorrow');
     return B.fmtDate(ms, { weekday: 'short', day: 'numeric', month: 'short' }, B.lang === 'nl' ? 'nl-NL' : B.locale());
   }
+  /** Build 197: tekst van een dagknop: Gisteren/Vandaag/Morgen alleen als woord, anders weekdag + datum op één regel ("ma 23 nov."). */
+  function chipText(offset, ms) {
+    var c = G.dayChip(offset);
+    if (c.key) return L(c.key === 'yesterday' ? 'Yesterday' : c.key === 'today' ? 'Today' : 'Tomorrow');
+    var loc = B.lang === 'nl' ? 'nl-NL' : B.locale();
+    return B.fmtDate(ms, { weekday: 'short' }, loc) + ' ' + B.fmtDate(ms, { day: 'numeric', month: 'short' }, loc);
+  }
   function dayLong(ms) {
     return B.fmtDate(ms, { weekday: 'long', day: 'numeric', month: 'long' }, B.lang === 'nl' ? 'nl-NL' : B.locale());
   }
@@ -308,15 +315,15 @@
   // MARK: zenders (zelfde keuzes als Live TV)
 
   function groups() {
-    var out = [];
-    if (B.xs.listTiles('favorites', 'channel').length) out.push({ key: '★', label: L('Favorites') });
-    if (B.xs.listTiles('recentChannels', 'channel').length) out.push({ key: '⟲', label: L('Recent') });
-    out.push({ key: '*', label: L('All channels') });
-    // build 194: ingebouwde categorie Terugkijken (zenders met terugkijken, alle servers)
-    if (B.b194.show(catchupList())) out.push({ key: B.b194.KEY, label: catchupLabel() });
-    D.collectionsFor(B.app.profile.id).forEach(function (c) { if (S.collectionChannels(c).length) out.push({ key: 'collection:' + c.id, label: c.name }); });
-    Lib.lib.channelGroups.forEach(function (g) { out.push({ key: g, label: g }); });
-    return out;
+    return G.categoryEntries({
+      favorites: B.xs.listTiles('favorites', 'channel').length > 0,
+      recent: B.xs.listTiles('recentChannels', 'channel').length > 0,
+      // build 194: ingebouwde categorie Terugkijken (zenders met terugkijken, alle servers)
+      catchup: !!B.b194.show(catchupList()),
+      labels: { fav: L('Favorites'), recent: L('Recent'), all: L('All channels'), catchup: catchupLabel() },
+      collections: D.collectionsFor(B.app.profile.id).filter(function (c) { return S.collectionChannels(c).length; }).map(function (c) { return { key: 'collection:' + c.id, label: c.name }; }),
+      groups: Lib.lib.channelGroups
+    });
   }
   /** build 194: zenders met terugkijken van de actieve en de andere geladen servers (zonder dubbele). */
   function catchupList() {
@@ -327,8 +334,8 @@
   function catchupLabel() { return B.lang === 'nl' ? 'Terugkijken' : L('Catch-up'); }
   function channelsFor(key) {
     if (key === B.b194.KEY) return catchupList();
-    if (key === '★') return B.xs.listTiles('favorites', 'channel').map(function (x) { return x.item; });
-    if (key === '⟲') return B.xs.listTiles('recentChannels', 'channel').map(function (x) { return x.item; });
+    if (key === '@fav') return B.xs.listTiles('favorites', 'channel').map(function (x) { return x.item; });
+    if (key === '@recent') return B.xs.listTiles('recentChannels', 'channel').map(function (x) { return x.item; });
     if (!key || key === '*') return Lib.lib.channels;
     if (key.indexOf('collection:') === 0) { var c = D.collectionById(B.app.profile.id, key.slice(11)); return c ? S.collectionChannels(c) : []; }
     return Lib.byGroup('channel')[key] || [];
@@ -343,10 +350,10 @@
   S.pages.guide = function (r) {
     var el = h('div.page.guide');
     var pg = { el: el, title: L('TV guide') };
-    var group = r.parts[1] || B.store.get('liveGroup', null) || '*';
+    var group = G.groupKey(r.parts[1] || B.store.get('liveGroup', null) || '*');
     var channels = [], sel = null, dayOff = 0, days = [];
     var phone = U.isPhone();
-    var heroEl = null, mediaEl = null, colsEl = null, railEl = null, listEl = null, dayLine = null, nowStrip = null, pillsEl = null;
+    var heroEl = null, mediaEl = null, colsEl = null, railEl = null, listEl = null, nowStrip = null, pillsEl = null;
     var cols = [], colIO = null, colsShown = 0;
     var offs = [];
 
@@ -372,6 +379,7 @@
     function selKey() { return 'guideChannel.' + lower(B.app.profile.id); }
 
     function render() {
+      closeMenu(false);
       PV.stop(true);
       if (colIO) { colIO.disconnect(); colIO = null; }
       U.clear(el);
@@ -402,23 +410,92 @@
       }
       days = B.b178.dayOffsets(maxCu, fut).map(function (o) { return { offset: o, start: G.dayStart(nowMs, o), end: G.dayStart(nowMs, o + 1) }; });
       if (!days.some(function (d) { return d.offset === dayOff; })) dayOff = 0;
-      var sl = h('select.lv-select.gd-group', { 'aria-label': L('Categories') });
-      gl.forEach(function (g) { var o = h('option', { value: g.key }, g.label); if (g.key === group) o.selected = true; sl.appendChild(o); });
-      sl.addEventListener('change', function () { group = sl.value; B.store.set('liveGroup', group); render(); });
+      // build 197: kopregel = ronde menuknop (categorie, weergave) en ronde zoekknop; daarnaast de dagenrij
+      var menuBtn = U.button('', function () { openMenu(menuBtn); }, { icon: 'sliders', cls: 'icon-only gd-ib gd-menubtn', title: L('Menu') });
+      menuBtn.setAttribute('aria-haspopup', 'dialog');
+      menuBtn.setAttribute('aria-expanded', 'false');
       var searchBtn = U.button('', openSearch, { icon: 'search', cls: 'icon-only gd-ib', title: L('Search the TV guide') });
-      // build 165: de knop wisselt naar de lijst (alleen zolang je in Live TV bent; Live TV opent altijd in de gids)
-      var toList = function () { R.go(G.liveLink(group, 'list').slice(1)); };
-      var listBtn = U.button(L('Channels'), toList, { icon: 'list', cls: 'gd-listbtn' });
-      if (phone) {
-        var dayBtn = U.button('', chooseDay, { icon: 'guide', cls: 'icon-only gd-ib', title: L('Choose a day') });
-        el.appendChild(h('div.gd-top', [h('h1', L('TV guide')), h('div.gd-top-r', [sl, searchBtn, dayBtn, U.button('', toList, { icon: 'list', cls: 'icon-only gd-ib', title: L('Channels') })])]));
-        buildPhone();
-      } else {
-        pillsEl = h('div.gd-days', { role: 'tablist', 'aria-label': L('Choose a day') });
-        drawPills();
-        el.appendChild(h('div.gd-top', [h('h1', L('TV guide')), pillsEl, h('div.gd-top-r', [sl, searchBtn, listBtn])]));
-        buildWide();
+      pillsEl = h('div.gd-days', { role: 'tablist', 'aria-label': L('Choose a day') });
+      drawPills();
+      el.appendChild(h('div.gd-top', [h('h1.gd-sr', L('TV guide')), h('div.gd-top-r', [menuBtn, searchBtn]), h('span.gd-sep', { 'aria-hidden': 'true' }), pillsEl]));
+      if (phone) buildPhone(); else buildWide();
+    }
+
+    // MARK: menu (categorie, weergave) als popover
+    var popEl = null, popBtn = null, popOff = null;
+    function closeMenu(focusBtn) {
+      if (!popEl) return;
+      if (popOff) { popOff(); popOff = null; }
+      popEl.remove(); popEl = null;
+      if (popBtn) { popBtn.setAttribute('aria-expanded', 'false'); if (focusBtn) { try { popBtn.focus(); } catch (e) { /* stil */ } } }
+    }
+    function openMenu(btn) {
+      if (popEl) { closeMenu(true); return; }
+      popBtn = btn;
+      btn.setAttribute('aria-expanded', 'true');
+      popEl = h('div.gd-pop', { role: 'dialog', 'aria-label': L('Menu') });
+      var anchor = btn.parentNode.parentNode;
+      anchor.classList.add('gd-anchor');
+      anchor.appendChild(popEl);
+      var cur = groups().filter(function (g) { return g.key === group; })[0] || { label: L('All channels') };
+      function items() { return Array.prototype.slice.call(popEl.querySelectorAll('button')); }
+      function focusFirst(on) { var b = on ? popEl.querySelector('.on') : null; (b || items()[0] || popEl).focus(); }
+      function main() {
+        U.clear(popEl);
+        popEl.setAttribute('data-view', 'main');
+        popEl.appendChild(h('div.gd-pop-h', L('Channels')));
+        var catRow = h('button.gd-pop-row.gd-pop-cat', { type: 'button' }, [U.icon('tv', 'gd-pop-ic'), h('span.gd-pop-t', cur.label), h('span.gd-pop-n', String(channelsFor(group).length)), U.icon('chevron', 'gd-pop-chev')]);
+        catRow.addEventListener('click', function () { sub(); });
+        popEl.appendChild(catRow);
+        popEl.appendChild(h('div.gd-pop-h', L('Layout')));
+        var seg = h('div.gd-seg', { role: 'group', 'aria-label': L('Layout') });
+        var gridB = h('button.gd-seg-b.on', { type: 'button', 'aria-pressed': 'true' }, [U.icon('grid'), h('span', L('Grid'))]);
+        var listB = h('button.gd-seg-b', { type: 'button', 'aria-pressed': 'false' }, [U.icon('list'), h('span', L('List'))]);
+        gridB.addEventListener('click', function () { closeMenu(true); });
+        listB.addEventListener('click', function () { closeMenu(false); R.go(G.liveLink(group, 'list').slice(1)); });
+        seg.appendChild(gridB); seg.appendChild(listB);
+        popEl.appendChild(seg);
+        focusFirst(false);
       }
+      function sub() {
+        U.clear(popEl);
+        popEl.setAttribute('data-view', 'sub');
+        var back = h('button.gd-pop-back', { type: 'button' }, [U.icon('back'), h('span', L('Back'))]);
+        back.addEventListener('click', function () { main(); var c = popEl.querySelector('.gd-pop-cat'); if (c) c.focus(); });
+        popEl.appendChild(back);
+        var list = h('div.gd-pop-list', { role: 'listbox', 'aria-label': L('Categories') });
+        groups().forEach(function (g) {
+          var on = g.key === group;
+          var b = h('button.gd-pop-row' + (on ? '.on' : ''), { type: 'button', role: 'option', 'aria-selected': on ? 'true' : 'false' }, [h('span.gd-pop-t', g.label), h('span.gd-pop-n', String(channelsFor(g.key).length)), on ? U.icon('check', 'gd-pop-ic') : null]);
+          b.addEventListener('click', function () { closeMenu(false); if (g.key === group) return; group = g.key; B.store.set('liveGroup', group); render(); });
+          list.appendChild(b);
+        });
+        popEl.appendChild(list);
+        focusFirst(true);
+        var on = list.querySelector('.on');
+        if (on) setTimeout(function () { list.scrollTop = Math.max(0, on.offsetTop - list.offsetTop - 60); }, 0);
+      }
+      main();
+      function onKey(e) {
+        if (!popEl) return;
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          var it = items(), i = it.indexOf(document.activeElement);
+          if (!it.length) return;
+          e.preventDefault();
+          i = e.key === 'ArrowDown' ? (i + 1) % it.length : (i <= 0 ? it.length - 1 : i - 1);
+          it[i].focus();
+        } else if (e.key === 'Tab') {
+          var it2 = items(); if (!it2.length) return;
+          var f = it2[0], l = it2[it2.length - 1];
+          if (e.shiftKey && document.activeElement === f) { e.preventDefault(); l.focus(); }
+          else if (!e.shiftKey && document.activeElement === l) { e.preventDefault(); f.focus(); }
+        }
+      }
+      function onDown(e) { if (popEl && !popEl.contains(e.target) && !btn.contains(e.target)) closeMenu(false); }
+      document.addEventListener('keydown', onKey, true);
+      document.addEventListener('pointerdown', onDown, true);
+      popOff = function () { document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true); };
     }
 
     // MARK: dagen
@@ -426,7 +503,9 @@
       if (!pillsEl) return;
       U.clear(pillsEl);
       days.forEach(function (d) {
-        var b = h('button.gd-day' + (d.offset === dayOff ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': d.offset === dayOff ? 'true' : 'false' }, dayText(d.start + 3600000));
+        var c = G.dayChip(d.offset), on = d.offset === dayOff;
+        var b = h('button.gd-day' + (on ? '.on' : '') + (c.past ? '.past' : ''), { type: 'button', role: 'tab', 'aria-selected': on ? 'true' : 'false' }, chipText(d.offset, d.start + 3600000));
+        b.setAttribute('aria-label', dayLong(d.start + 3600000));
         b.addEventListener('click', function () { setDay(d.offset); });
         pillsEl.appendChild(b);
       });
@@ -436,12 +515,8 @@
     function setDay(o) {
       dayOff = o;
       drawPills();
-      if (phone) { drawDayLine(); drawList(true); } else drawCols(true);
+      if (phone) drawList(true); else drawCols(true);
     }
-    function chooseDay() {
-      U.choose(L('Choose a day'), days.map(function (d) { return { value: d.offset, label: dayText(d.start + 3600000), sub: dayLong(d.start + 3600000) }; }), dayOff, function (v) { setDay(+v); });
-    }
-
     // MARK: live vak (beide indelingen)
     function mediaBox(cls) {
       var box = h('div.gd-pv' + (cls ? '.' + cls : ''));
@@ -577,7 +652,30 @@
         if (hd) hd.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     }
-    /** Programmaregels (tijd links, titel rechts; NU in de accentkleur; voorbij gedimd met terugkijk-icoon; bel). */
+    /**
+     * Programmategel van het lopende programma (build 197): afbeelding 16:9 met klein zenderlogo, "Nu"-chip en voortgangsbalk,
+     * daaronder tijd en titel. Zonder afbeelding: het zenderlogo op een donkere tegel in een tint van de zender.
+     */
+    function tile(ch, p, now) {
+      var img = G.programImage(p);
+      var art = h('div.gd-tile-art' + (img ? '' : '.noimg'));
+      art.style.background = G.tileGradient(B.chanName(ch.name));
+      if (img) {
+        var im = U.img(img, 'gd-tile-img', '');
+        art.appendChild(im);
+        // laden mislukt = zelfde als geen afbeelding
+        var obs = new MutationObserver(function () { if (im.classList.contains('noimg')) { art.classList.add('noimg'); art.appendChild(logoBox(ch, 'tilebig')); obs.disconnect(); } });
+        obs.observe(im, { attributes: true, attributeFilter: ['class'] });
+        art.appendChild(h('div.gd-tile-logo', [U.img(ch.logo, 'logo', '')]));
+      } else art.appendChild(logoBox(ch, 'tilebig'));
+      art.appendChild(h('span.gd-nu', [h('i'), L('Now')]));
+      art.appendChild(h('div.card-progress.inline.gd-tile-prog', [h('div', { style: { width: pct(p, now) } })]));
+      return h('button.gd-tile', { type: 'button', 'aria-current': 'true', 'aria-label': L('Now') + ' ' + B.fmtTime(p.start) + ' ' + B.showName(p.title || '') }, [
+        art,
+        h('span.gd-tile-meta', [h('span.gd-t.now', B.fmtTime(p.start)), h('span.gd-ti', B.showName(p.title || ''))])
+      ]);
+    }
+    /** Programmaregels: tijd + titel met haarlijn; het lopende programma als tegel; voorbij gedimd met terugkijk-icoon; bel. */
     function fillRows(box, ch, scroll) {
       var y = box.scrollTop;
       U.clear(box);
@@ -586,14 +684,17 @@
       var cur = null;
       progs.forEach(function (p) {
         var st = G.state(p, now);
-        var row = h('button.gd-row.' + st, { type: 'button' }, [
-          h('span.gd-t', st === 'now' ? L('Now').toUpperCase() : B.fmtTime(p.start)),
-          h('span.gd-ti', B.showName(p.title || '')),
-          st === 'past' && Lib.canCatchup(ch, p) ? U.icon('replay', 'gd-ic') : null,
-          st === 'next' && RM.has(ch, p) ? U.icon('bell', 'gd-ic') : null
-        ]);
-        if (st === 'now') row.setAttribute('aria-current', 'true');
-        row.setAttribute('aria-label', B.fmtTime(p.start) + ' ' + B.showName(p.title || '') + (st === 'past' && Lib.canCatchup(ch, p) ? ', ' + L('Watch from the start') : '') + (st === 'next' && RM.has(ch, p) ? ', ' + L('Reminder set') : ''));
+        var row;
+        if (st === 'now') row = tile(ch, p, now);
+        else {
+          row = h('button.gd-row.' + st, { type: 'button' }, [
+            h('span.gd-t', B.fmtTime(p.start)),
+            h('span.gd-ti', B.showName(p.title || '')),
+            st === 'past' && Lib.canCatchup(ch, p) ? U.icon('replay', 'gd-ic') : null,
+            st === 'next' && RM.has(ch, p) ? U.icon('bell', 'gd-ic') : null
+          ]);
+          row.setAttribute('aria-label', B.fmtTime(p.start) + ' ' + B.showName(p.title || '') + (st === 'past' && Lib.canCatchup(ch, p) ? ', ' + L('Watch from the start') : '') + (st === 'next' && RM.has(ch, p) ? ', ' + L('Reminder set') : ''));
+        }
         // build 178: terug te kijken = meteen afspelen vanaf het begin (zoals NLZIET), anders het programmablad
         row.addEventListener('click', function () {
           if (G.state(p, Date.now()) === 'past' && Lib.canCatchup(ch, p)) { PV.stop(false); B.player.playCatchup(ch, p, channels); return; }
@@ -602,7 +703,8 @@
         if (st === 'now' || (!cur && st === 'next')) cur = cur || row;
         box.appendChild(row);
       });
-      if (scroll && dayOff === 0 && cur) setTimeout(function () { box.scrollTop = Math.max(0, cur.offsetTop - box.offsetTop - (phone ? 54 : 44)); }, 0);
+      // build 197: een vlak boven het lopende programma beginnen, zodat de tegel zichtbaar is
+      if (scroll && dayOff === 0 && cur) setTimeout(function () { box.scrollTop = Math.max(0, cur.offsetTop - box.offsetTop - (cur.classList.contains('gd-tile') ? 36 : 44)); }, 0);
       else if (!scroll) box.scrollTop = y;
       loadArchive(ch, box, scroll);   // build 178
     }
@@ -615,14 +717,12 @@
       var cols2 = h('div.gd-ph-cols');
       railEl = h('div.gd-rail', { role: 'listbox', 'aria-label': L('Channels') });
       var right = h('div.gd-ph-right');
-      dayLine = h('div.gd-dayline');
       listEl = h('div.gd-ph-list');
-      right.appendChild(dayLine); right.appendChild(listEl);
+      right.appendChild(listEl);
       cols2.appendChild(railEl); cols2.appendChild(right);
       el.appendChild(cols2);
       rebuildPhoneTop();
       drawRail();
-      drawDayLine();
       drawList(true);
     }
     function rebuildPhoneTop() {
@@ -658,11 +758,6 @@
     function drawRailSel() {
       if (!railEl) return;
       Array.prototype.forEach.call(railEl.querySelectorAll('.gd-rail-it'), function (b) { var on = b._ch === sel; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
-    }
-    function drawDayLine() {
-      if (!dayLine) return;
-      var d = day();
-      dayLine.textContent = dayText(d.start + 3600000) + ' · ' + dayLong(d.start + 3600000);
     }
     function drawList(scroll) { if (listEl && sel) fillRows(listEl, sel, scroll); }
 
@@ -740,10 +835,11 @@
     pg.refresh = render;
     pg.onLoading = function () { if (el.querySelector('.state')) render(); };
     pg.onEpg = function () { minute(); };
-    pg.onData = function () { if (group === '★' || group === '⟲' || group === B.b194.KEY) { var fresh = channelsFor(group); if (fresh.length !== channels.length) render(); } };
+    pg.onData = function () { if (group === '@fav' || group === '@recent' || group === B.b194.KEY) { var fresh = channelsFor(group); if (fresh.length !== channels.length) render(); } };
     pg.onCollections = function () { render(); };
     pg.destroy = function () {
       clearInterval(tick);
+      closeMenu(false);
       offs.forEach(function (f) { if (typeof f === 'function') f(); });
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('resize', onResize);

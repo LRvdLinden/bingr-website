@@ -279,13 +279,13 @@
     if (!photos[k]) photos[k] = A.photoURL(p.photo.path);
     return photos[k];
   }
-  /** Avatar van een profiel: eigen foto, getekend figuurtje of emoji op een verloop in de profielkleur. */
+  /** Avatar van een profiel: eigen foto, getekend figuurtje of pictogram op een verloop in de profielkleur. */
   S.avatar = function (p, cls) {
     var av = D.avatar(p);
     var pal = D.palettes[av.colorIndex] || D.palettes[0];
     var box = h('div.avatar' + (cls ? '.' + cls : ''), { style: { background: 'linear-gradient(135deg,' + pal[0] + ',' + pal[1] + ')' } });
     if (av.kind === 'kid') box.appendChild(h('img', { src: '../assets/img/' + av.value + '.png', alt: '' }));
-    else box.appendChild(h('span.emoji', av.value));
+    else box.appendChild(h('span.sym-ic', [U.icon(D.symbolIcon[av.value] || 'tv')]));
     if (p && p.photo && p.photo.path) {
       photoURL(p).then(function (url) {
         if (!url) return;
@@ -757,7 +757,7 @@
       var x = hf.item;
       var meta = [];
       if (x.year) meta.push(String(x.year));
-      if (x.rating) meta.push('★ ' + (Math.round(x.rating * 10) / 10));
+      if (x.rating) meta.push((Math.round(x.rating * 10) / 10) + '/10');
       if (x.group) meta.push(x.group);
       var play = U.button(L('Play'), function () {
         if (hf.type === 'movie') B.player.playVOD(B.player.movieItem(x));
@@ -1320,8 +1320,8 @@
     var listEl = null, guideEl = null, selected = null, currentList = [], grid = null;
     function groupList() {
       var lib = Lib.lib, out = [];
-      if (B.xs.listTiles('favorites', 'channel').length) out.push({ key: '★', label: L('Favorites') });
-      if (B.xs.listTiles('recentChannels', 'channel').length) out.push({ key: '⟲', label: L('Recent') });
+      if (B.xs.listTiles('favorites', 'channel').length) out.push({ key: '@fav', label: L('Favorites') });
+      if (B.xs.listTiles('recentChannels', 'channel').length) out.push({ key: '@recent', label: L('Recent') });
       out.push({ key: '*', label: L('All channels') });
       // build 194: ingebouwde categorie Terugkijken (zenders met terugkijken, alle servers)
       if (B.b194.show(catchupList())) out.push({ key: B.b194.KEY, label: B.lang === 'nl' ? 'Terugkijken' : L('Catch-up') });
@@ -1351,8 +1351,8 @@
         return out;
       }
       // build 128: favorieten en recente zenders van alle servers
-      if (key === '★') return B.xs.listTiles('favorites', 'channel').map(function (x) { return x.item; });
-      if (key === '⟲') return B.xs.listTiles('recentChannels', 'channel').map(function (x) { return x.item; });
+      if (key === '@fav') return B.xs.listTiles('favorites', 'channel').map(function (x) { return x.item; });
+      if (key === '@recent') return B.xs.listTiles('recentChannels', 'channel').map(function (x) { return x.item; });
       if (key === '*' || !key) return lib.channels;
       if (key.indexOf('collection:') === 0) {
         var c = D.collectionById(B.app.profile.id, key.slice(11));
@@ -1570,12 +1570,12 @@
       if (extra) metaExtra = extra; else extra = metaExtra;
       var parts = [];
       if (x.year) parts.push(String(x.year));
-      if (x.rating) parts.push('★ ' + (Math.round(x.rating * 10) / 10));
+      if (x.rating) parts.push((Math.round(x.rating * 10) / 10) + '/10');
       var ar = B.ageRatings.cached(x.rawTitle || x.title, x.year, isShow);
       if (ar && ar.age != null) parts.push(ar.age + '+');
       if (extra) parts = parts.concat(extra.filter(Boolean));
       if (x.group) parts.push(x.group);
-      if (type === 'movie' && B.trakt.isMovieWatched(x)) parts.push('✓ Trakt');
+      if (type === 'movie' && B.trakt.isMovieWatched(x)) parts.push(L('Watched') + ' (Trakt)');
       meta.textContent = parts.join('  ·  ');
     }
     function drawLang() {
@@ -2058,7 +2058,7 @@
     pg.onCollections = function () { if (x) drawButtons(); };
     function onVis() { if (document.hidden) stopHero(); }
     document.addEventListener('visibilitychange', onVis);
-    // build 174: smal ↔ breed (draaien, venster) → knoppen opnieuw
+    // build 174: smal en breed (draaien, venster) → knoppen opnieuw
     var wasCompact = null;
     var onResize = B.debounce(function () { if (!x || !alive) return; var c = compact(); if (c !== wasCompact) { wasCompact = c; drawButtons(); } }, 200);
     window.addEventListener('resize', onResize);

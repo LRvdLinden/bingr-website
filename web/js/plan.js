@@ -255,7 +255,7 @@
     }
   }
 
-  /** Vergelijking Gratis ↔ Lifetime: altijd de standaard van beide abonnementen (`plans`), nooit de eigen limieten. */
+  /** Vergelijking Gratis en Lifetime: altijd de standaard van beide abonnementen (`plans`), nooit de eigen limieten. */
   P.compareTable = function (highlight) {
     var u = U(), h = u.h, pl = P.plans();
     var free = pl.free, life = pl.lifetime;

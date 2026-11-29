@@ -440,7 +440,7 @@
     else {
       var sym = image.symbol || 'star';
       if (/^kid\d\d$/.test(sym)) box.appendChild(h('img', { src: '../assets/img/' + sym + '.png', alt: '' }));
-      else box.appendChild(h('span.emoji', D.symbolEmoji[sym] || '⭐'));
+      else box.appendChild(h('span.sym-ic', [U.icon(D.symbolIcon[D.canonicalSymbol(sym)] || 'starFill')]));
     }
     return box;
   };
@@ -486,7 +486,7 @@
         var on = state.symbol === sym && !state.url && !state.photo;
         var pal = D.palettes[state.colorIndex] || D.palettes[0];
         var b = h('button.sym' + (on ? '.on' : ''), { type: 'button', 'aria-label': sym, 'aria-pressed': on ? 'true' : 'false',
-          style: on ? { background: 'linear-gradient(135deg,' + pal[0] + ',' + pal[1] + ')' } : null }, D.symbolEmoji[sym] || '•');
+          style: on ? { background: 'linear-gradient(135deg,' + pal[0] + ',' + pal[1] + ')' } : null }, [U.icon(D.symbolIcon[sym] || 'tv')]);
         b.addEventListener('click', function () { state.symbol = sym; state.url = null; if (opts.clearPhoto) opts.clearPhoto(); draw(); onChange(); });
         row1.appendChild(b);
       });
@@ -1333,7 +1333,7 @@
         if (!st.photoURL) st.photoURL = URL.createObjectURL(st.photo);
         preview.appendChild(h('div.avatar.big.pe-av', { style: { background: '#222' } }, [h('img.photo', { src: st.photoURL, alt: '' })]));
       } else if (st.photo === 'keep') preview.appendChild(S.avatar(existing, 'big.pe-av'));
-      else preview.appendChild(S.avatar({ avatar: { symbol: st.symbol, colorIndex: st.colorIndex, emoji: D.symbolEmoji[st.symbol] || null }, kids: st.kids }, 'big.pe-av'));
+      else preview.appendChild(S.avatar({ avatar: { symbol: st.symbol, colorIndex: st.colorIndex }, kids: st.kids }, 'big.pe-av'));
     }
     var name = h('input', { type: 'text', value: st.name, placeholder: L('Name'), 'aria-label': L('Name'), maxlength: '30' });
     name.addEventListener('input', function () { st.name = name.value; save.disabled = !st.name.trim(); });
@@ -1435,8 +1435,8 @@
       var id = existing ? existing.id : B.uuid().toUpperCase();
       var kid = /^kid\d\d$/.test(st.symbol);
       var avatar = B.assign({}, rawAv, { symbol: st.symbol, colorIndex: st.colorIndex });
-      if (kid) delete avatar.emoji; else avatar.emoji = D.symbolEmoji[st.symbol] || null;
-      if (avatar.emoji == null) delete avatar.emoji;
+      // build 197: geen emoji-veld meer naar de server (een oud veld uit het profiel gaat weg)
+      delete avatar.emoji;
       var p = { id: id, name: st.name.trim(), avatar: avatar };
       if (!isMainProfile) { var kv = B.plan.kidsSave(existing, st); p.kids = kv.kids; p.ageLimit = kv.ageLimit; }
       var photoStep = function () {

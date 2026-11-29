@@ -1158,7 +1158,7 @@
   // "| NL | NETFLIX" → "Netflix", "| MULTI / LINGO | NETFLIX" → "Netflix", "NL: Bioscoop" → "Bioscoop", "[EN] Disney+ 4K" →
   // "Disney+", "BE ¦ VTM GO" → "VTM GO", "NETFLIX (NL)" → "Netflix", "TR - DIZI" → "Dizi", "4K | UHD | SPORT" → "Sport",
   // "Kids NL" → "Kids". Alleen weg als er daarna nog een naam over is ("NL" en "4K" blijven zoals ze zijn).
-  // Voorin en achterin, in elke volgorde: scheidingstekens | ¦ │ : - – — / • · ★ » « en [ ] ( ) { }; taal- en landcodes
+  // Voorin en achterin, in elke volgorde: scheidingstekens | ¦ │ : - – — / • · de ster » « en [ ] ( ) { }; taal- en landcodes
   // (ISO 639-1, ISO 3166-1 en gangbare drieletter-codes), talen/landen voluit (NL en EN), MULTI/LINGO/SUB/DUB/VOSTFR/…,
   // VOD/FILMS/MOVIES/SERIES (alleen voorin) en kwaliteit (4K, UHD, FHD, HD, SD, HEVC, H265, HDR, DV, …).
   // Zonder scheidingsteken alleen een code in HOOFDLETTERS ("NL Films", "Kids NL") of kwaliteit achteraan ("Videoland 4K").
@@ -1203,15 +1203,15 @@
   var T_CHIP = { NLD: 'NL', DUT: 'NL', VL: 'NL', ENG: 'EN', UK: 'EN', GB: 'EN', US: 'EN', USA: 'EN', GBR: 'EN', GER: 'DE', DEU: 'DE', FRA: 'FR', FRE: 'FR',
     SPA: 'ES', ESP: 'ES', LAT: 'ES', LATAM: 'ES', ITA: 'IT', POR: 'PT', BR: 'PT', POL: 'PL', TUR: 'TR', ARA: 'AR', RUS: 'RU', SWE: 'SV', SE: 'SV', DK: 'DA',
     JP: 'JA', KR: 'KO', CN: 'ZH', GR: 'EL', BEL: 'BE', EXYU: 'EX-YU' };
-  // build 153: alle pipe-achtige tekens (┃ ｜ ‖ ∣ 丨 ┆ ╎ ︱ ⏐ ▏ ǀ …) worden eerst één "|" (één lijst, B.pipes)
-  var T_PIPES = '|¦│┃｜‖∣丨┆┇┊┋╎╏︱︳⏐⎮▏▕ǀ׀⼁❘❙❚║╽╿⎸⎹';
+  // build 153: alle pipe-achtige tekens (┃ ｜ ‖ ∣ 丨 ┆ ╎ ︱ de verticale streep ▏ ǀ …) worden eerst één "|" (één lijst, B.pipes)
+  var T_PIPES = '|¦│┃｜‖∣丨┆┇┊┋╎╏︱︳⏐⎮▏▕ǀ׀⼁❘❙❚║╽╿⎸⎹'; // emoji-ok: lookalike-streepjes die juist uit namen worden gehaald
   var T_PIPE_RE = new RegExp('[' + T_PIPES + ']', 'g'), T_PIPE_ANY = new RegExp('[' + T_PIPES + ']');
   function pipes(s) { return T_PIPE_ANY.test(s) ? s.replace(T_PIPE_RE, '|') : s; }
   B.pipes = pipes;
   // build 153: een stuk tussen twee pipes voorin of achterin ("|NL|", "| MULTI / LINGO |", "|4K|") weg, wat er ook tussen
   // staat (≤ 25 tekens), herhaald en ook zonder spaties
   var T_BLOCK_FRONT = /^\s*\|([^|]{0,25})\|\s*/, T_BLOCK_BACK = /\s*\|([^|]{0,25})\|\s*$/;
-  var T_SEPS = '|:\\-–—/•·★»«';
+  var T_SEPS = '|:\\-–—/•·★»«'; // emoji-ok: scheidingstekens die uit namen worden gehaald
   var T_LEAD = new RegExp('^[\\s,' + T_SEPS + ']+'), T_TRAIL = new RegExp('[\\s,' + T_SEPS + ']+$');
   var T_BR_FRONT = /^[\[({]\s*([^\[\](){}]*?)\s*[\])}]/, T_BR_BACK = /[\[({]\s*([^\[\](){}]*?)\s*[\])}]\s*$/;
   var T_SEG_FRONT = new RegExp('^([^' + T_SEPS + '\\[\\](){}]+?)(\\s*)([' + T_SEPS + ']+)(\\s*)');
@@ -1271,7 +1271,7 @@
         rest = s.slice(m[0].length);
         t = tagWords(m[1], !cat);
         // "AL-JAZEERA", "UK-Drama": een streepje zonder spaties telt alleen tussen twee aanduidingen ("MULTI-LINGO")
-        if (t && !m[2] && !m[4] && T_TIGHT.test(m[3])) { var nx = rest.split(/[\s\-–\/|:•·★»«]/)[0]; if (!nx || !tagWord(nx)) t = null; }
+        if (t && !m[2] && !m[4] && T_TIGHT.test(m[3])) { var nx = rest.split(/[\s\-–\/|:•·★»«]/)[0]; if (!nx || !tagWord(nx)) t = null; } // emoji-ok
         // build 153: "Film | 2024", "FILMS | NL": een mediawoord voorin alleen weg als er daarna een echte naam staat
         if (t && t.some(isMedia) && (!/[A-Za-zÀ-￿]/.test(rest) || tagWords(rest.replace(T_TRAIL, ''), false))) t = null;
         if (t && hasName(rest)) { tags = tags.concat(t); s = rest; continue; }
@@ -1299,7 +1299,7 @@
       if ((m = T_SEG_BACK.exec(s))) {
         rest = s.slice(0, m.index);
         t = tagWords(m[4], true);
-        if (t && !m[1] && !m[3] && T_TIGHT.test(m[2])) { var pw = rest.split(/[\s\-–\/|:•·★»«]/).pop(); if (!pw || !tagWord(pw)) t = null; }
+        if (t && !m[1] && !m[3] && T_TIGHT.test(m[2])) { var pw = rest.split(/[\s\-–\/|:•·★»«]/).pop(); if (!pw || !tagWord(pw)) t = null; } // emoji-ok
         // build 153: "FILMS | NL" blijft (er blijft dan alleen een mediawoord over)
         if (t && onlyMedia(rest)) t = null;
         if (t && hasName(rest)) { tags = tags.concat(t); s = rest.trim(); continue; }

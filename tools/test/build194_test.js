@@ -34,7 +34,7 @@ assert.strictEqual(P.show([]), false);
 assert.strictEqual(P.show(null), false);
 assert.strictEqual(P.show([a[0]]), true);
 // de sleutel botst niet met de andere ingebouwde groepen
-['★', '⟲', '*'].forEach((k) => assert.notStrictEqual(P.KEY, k));
+['@fav', '@recent', '*'].forEach((k) => assert.notStrictEqual(P.KEY, k));
 assert.ok(!P.KEY.startsWith('collection:'));
 
 // MARK: tweeling-koppeling (zelfde zender zonder terugkijken <-> dezelfde mét terugkijken, dezelfde server)
@@ -116,7 +116,7 @@ assert.ok(!/engine\.seek\(seeking\)/.test(pl), 'player: geen rechtstreeks engine
 
 // de speler laadt de logica en gebruikt hem in Live TV (lijst) en de tv-gids
 const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-assert.ok(/js\/build194\.js\?v=194/.test(index), 'index.html laadt build194.js');
+assert.ok(/js\/build194\.js\?v=\d+/.test(index), 'index.html laadt build194.js');
 const lib = fs.readFileSync(path.join(root, 'js', 'library.js'), 'utf8');
 assert.ok(/Lib\.catchupChannel\s*=/.test(lib) && /ch = Lib\.catchupChannel\(ch\);\s*\n\s*var src = catchSrc\(ch\);\s*\n\s*if \(!ch \|\| !p/.test(lib), 'canCatchup gebruikt de tweeling');
 const sup = fs.readFileSync(path.join(root, 'js', 'support.js'), 'utf8');
