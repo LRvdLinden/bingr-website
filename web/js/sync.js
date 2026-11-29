@@ -1311,8 +1311,14 @@
     }
     var best = 0;
     WK.lookupKeys(WK.showForms(series).map(function (f) { return 'w:s:' + f; })).forEach(function (k) {
-      var n = formCounts[k.slice(4)] || 0;
+      var f = k.slice(4), n = formCounts[f] || 0;
       if (n > best) best = n;
+      // build 200: dezelfde titel op een andere server zonder (of met) jaar: |0 hoort bij elk jaar van dezelfde titel
+      var r = /^(t:[^|]*)\|(\d{4}|0)$/.exec(f);
+      if (r) Object.keys(formCounts).forEach(function (o) {
+        var q = /^(t:[^|]*)\|(\d{4}|0)$/.exec(o);
+        if (q && q[1] === r[1] && (q[2] === '0' || r[2] === '0') && formCounts[o] > best) best = formCounts[o];
+      });
     });
     return best;
   };
@@ -1322,6 +1328,33 @@
   // profiel-sync mee (onbekende id's bewaren oudere apps gewoon). Lezen: eigen id of één inhoudssleutel (jaar ±1).
   var WK = B.wk;
   function hasW(k) { var m = P.st && P.st.sets.watched; return !!(m && m[k] && m[k].on); }
+  // build 200: dezelfde titel op een andere server met een ontbrekend of ander jaar (een sleutel met |0 hoort bij elk jaar van
+  // dezelfde genormaliseerde titel); alleen een aanvulling op WK, het contract van build 154 blijft ongewijzigd. Alleen sleutels
+  // die echt in de set staan worden toegevoegd (veilig voor lezen én uitvinken). Gelijk aan Build200.extraKeys (Apple).
+  var yearIdx = null, yearIdxAt = 0, yearIdxRef = null;
+  function yearIndex(m) {
+    var now = Date.now();
+    if (yearIdxRef !== m || now - yearIdxAt > 3000) {
+      yearIdx = Object.create(null); yearIdxRef = m; yearIdxAt = now;
+      for (var k in m) {
+        var r = /^(w:[mse]:t:[^|]*)\|(\d{4})(\|.*)?$/.exec(k);
+        if (r) (yearIdx[r[1] + '|' + (r[3] || '')] = yearIdx[r[1] + '|' + (r[3] || '')] || []).push(k);
+      }
+    }
+    return yearIdx;
+  }
+  function yearExtras(keys) {
+    var m = P.st && P.st.sets.watched, out = [];
+    if (!m) return out;
+    keys.forEach(function (k) {
+      var r = /^(w:[mse]:t:[^|]*)\|(\d{4}|0)(\|.*)?$/.exec(k);
+      if (!r) return;
+      if (r[2] === '0') { (yearIndex(m)[r[1] + '|' + (r[3] || '')] || []).forEach(function (x) { out.push(x); }); }
+      else if (m[r[1] + '|0' + (r[3] || '')]) out.push(r[1] + '|0' + (r[3] || ''));
+    });
+    return out;
+  }
+  function withYears(keys) { return keys.concat(yearExtras(keys)); }
   D.hasWatchedKey = hasW;
   function uniq(a) { var s = {}; return a.filter(function (k) { if (!k || s[k]) return false; s[k] = true; return true; }); }
   /** Tijd ná alles wat we van deze sleutels weten (zoals toggleSet). */
@@ -1357,20 +1390,20 @@
     });
     return out;
   }
-  D.movieWatched = function (mv) { return !!mv && !!P.st && WK.latest(getW, idCands([mv.id]), WK.movieKeys(mv)); };
+  D.movieWatched = function (mv) { return !!mv && !!P.st && WK.latest(getW, idCands([mv.id]), withYears(WK.movieKeys(mv))); };
   D.episodeWatched = function (series, ep) {
     if (!ep || !P.st) return false;
     var ids = [ep.id];
     if (ep.seriesID != null && ep.season != null && ep.number != null) ids.push(D.episodeKey(ep.seriesID, ep.season, ep.number));
-    return WK.latest(getW, idCands(ids), series ? WK.episodeKeys(series, ep.season, ep.number) : []);
+    return WK.latest(getW, idCands(ids), series ? withYears(WK.episodeKeys(series, ep.season, ep.number)) : []);
   };
-  D.seriesWatched = function (series) { return !!series && !!P.st && WK.latest(getW, [], WK.showKeys(series)); };
+  D.seriesWatched = function (series) { return !!series && !!P.st && WK.latest(getW, [], withYears(WK.showKeys(series))); };
   /** Film (on)gezien: id-sleutel plus inhoudssleutels; uitvinken haalt ook de sleutels met jaar ±1 weg. */
   D.setMovieWatched = function (mv, on) {
     if (!P.st || !mv) return false;
     var m = P.st.sets.watched, own = WK.movieKeys(mv), ch;
     if (on) ch = !D.movieWatched(mv) && writeW([mv.id].concat(own), true, true);
-    else ch = writeW(idKeys(m, mv.id).filter(function (k) { return k === mv.id || (m[k] && m[k].on); }).concat(own, WK.matching(hasW, own)), false);
+    else ch = writeW(idKeys(m, mv.id).filter(function (k) { return k === mv.id || (m[k] && m[k].on); }).concat(own, WK.matching(hasW, own), yearExtras(own)), false);
     if (ch) changed(false);
     return ch;
   };
@@ -1381,7 +1414,7 @@
     if (on) return ids.concat(own);
     var all = [];
     ids.forEach(function (k) { idKeys(m, k).forEach(function (x) { if (x === k || (m[x] && m[x].on)) all.push(x); }); });
-    return all.concat(own, WK.matching(hasW, own));
+    return all.concat(own, WK.matching(hasW, own), yearExtras(own));
   }
   /**
    * Serie gezien (w:s:): alle uitgezonden afleveringen gezien. aired = aantal van Trakt (aired_episodes), anders het
@@ -1396,7 +1429,7 @@
     if (!keys.length) return false;
     if (n >= total) return !WK.latest(getW, [], keys) && writeW(keys, true, true);
     if (addOnly) return false;
-    return keys.some(hasW) ? writeW(keys.concat(WK.matching(hasW, keys)), false) : false;
+    return keys.some(hasW) || yearExtras(keys).length ? writeW(keys.concat(WK.matching(hasW, keys), yearExtras(keys)), false) : false;
   }
   /**
    * Afleveringen (on)gezien, met de serie voor de inhoudssleutels (zonder serie alleen de id-sleutels, zoals ≤ 153).
