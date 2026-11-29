@@ -135,19 +135,27 @@
       {
         "type": "fixed",
         "platforms": [
-          "android",
-          "androidtv"
+          "web"
         ],
-        "nl": "Een account zonder plan komt na inloggen of aanmaken meteen bij het kiezen van een plan uit en kan niets anders: geen server toevoegen, niets afspelen en geen instellingen, alleen uitloggen.",
-        "en": "An account without a plan goes straight to choosing a plan after signing in or signing up and can do nothing else: no adding a server, no playback and no settings, only signing out."
-      }
-    ]
-  },
-  {
-    "build": 199,
-    "version": "1.1.3",
-    "date": "2026-11-29",
-    "items": [
+        "nl": "Een account zonder plan komt op de website niet meer bij Mijn Bingr of het koppelen van een tv: na het aanmaken of inloggen ga je eerst naar de plankeuze (abonnement met 3 dagen gratis proef, of Lifetime). Met een plan (ook via de App Store gekocht) of een oud gratis account verandert er niets. Mijn Bingr toont niet meer \"Gratis\" met Lifetime-blokken voor nieuwe accounts, maar bij een abonnement de naam en de verlengdatum of proefperiode, en bij een oud gratis account tot wanneer het gratis is.",
+        "en": "An account without a plan can no longer reach My Bingr or link a TV on the website: after creating the account or signing in you first go to the plan choice (a subscription with a 3-day free trial, or Lifetime). With a plan (also one bought through the App Store) or an older free account nothing changes. My Bingr no longer shows \"Free\" with Lifetime blocks for new accounts; it shows the subscription name and its renewal date or trial period, and for an older free account until when it is free."
+      },
+      {
+        "type": "fixed",
+        "platforms": [
+          "server"
+        ],
+        "nl": "Een account zonder plan kan ook niet meer via de server een nieuwe server toevoegen of een tv koppelen (foutmelding activation_required), zoals de apps al niets konden zonder plan.",
+        "en": "An account without a plan can no longer add a server or link a TV through the server either (error activation_required), just as the apps could already do nothing without a plan."
+      },
+      {
+        "type": "new",
+        "platforms": [
+          "server"
+        ],
+        "nl": "Een account dat een plan nodig heeft maar er nog geen heeft, krijgt een herinnering om een plan te kiezen (na 24 uur) en een laatste waarschuwing (na 40 uur). Is er na 48 uur nog steeds geen plan gekozen, dan wordt het account met alles erin verwijderd. Met een abonnement krijg je 3 dagen gratis proberen.",
+        "en": "An account that needs a plan but doesn't have one yet gets a reminder to pick a plan (after 24 hours) and a last warning (after 40 hours). If there is still no plan after 48 hours, the account is deleted together with everything in it. With a subscription you get a 3-day free trial."
+      },
       {
         "type": "fixed",
         "platforms": [
@@ -189,14 +197,7 @@
         ],
         "nl": "Mijn lijst: een film of serie van een andere server dan de open server wordt bij Afspelen in het menu nu eerst van zijn eigen server geladen, in plaats van dat er niets gebeurt.",
         "en": "My List: a movie or series from a server other than the open one now loads from its own server first when you choose Play from the menu, instead of doing nothing."
-      }
-    ]
-  },
-  {
-    "build": 198,
-    "version": "1.1.3",
-    "date": "2026-11-29",
-    "items": [
+      },
       {
         "type": "fixed",
         "platforms": [
@@ -227,14 +228,7 @@
         ],
         "nl": "Intro overslaan: Bingr vraagt naast TheIntroDB nu ook introdb.app als de intro-tijden van een aflevering daar ontbreken (bijvoorbeeld bij nieuwere series).",
         "en": "Skip intro: besides TheIntroDB, Bingr now also asks introdb.app when the intro times of an episode are missing there (for example for newer series)."
-      }
-    ]
-  },
-  {
-    "build": 197,
-    "version": "1.1.3",
-    "date": "2026-11-29",
-    "items": [
+      },
       {
         "type": "improved",
         "platforms": [
@@ -274,14 +268,7 @@
         ],
         "nl": "Instellingen: bovenaan een knop om een recensie te schrijven in de App Store.",
         "en": "Settings: a button at the top to write a review in the App Store."
-      }
-    ]
-  },
-  {
-    "build": 196,
-    "version": "1.1.3",
-    "date": "2026-11-28",
-    "items": [
+      },
       {
         "type": "improved",
         "platforms": [
@@ -311,14 +298,7 @@
         ],
         "nl": "Een rode banner \"Nieuwe aflevering(en)\" op de cover in Verder kijken en Mijn lijst.",
         "en": "A red \"New episode(s)\" banner on the cover in Continue Watching and My List."
-      }
-    ]
-  },
-  {
-    "build": 195,
-    "version": "1.1.3",
-    "date": "2026-11-28",
-    "items": [
+      },
       {
         "type": "new",
         "platforms": [
@@ -332,14 +312,7 @@
         ],
         "nl": "Verder kijken: staat een serie in je lijst, heb je hem bij en is er een nieuwe aflevering die je nog niet zag, dan staat die erin als volgende.",
         "en": "Continue Watching: if a series is in your list, you're caught up and there's a new episode you haven't seen, it shows up as the next one."
-      }
-    ]
-  },
-  {
-    "build": 194,
-    "version": "1.1.3",
-    "date": "2026-11-28",
-    "items": [
+      },
       {
         "type": "new",
         "platforms": [
