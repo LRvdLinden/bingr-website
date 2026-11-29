@@ -581,14 +581,19 @@
     };
     if (extra && extra.series_id) body.series_id = String(extra.series_id);
     if (extra && extra.series_title) body.series_title = String(extra.series_title);
+    // build 201: geen bruikbaar antwoord (netwerkfout, 5xx, 401, timeout): alleen doorspelen op een geldig bewaard recht
+    function failed() {
+      if (B.plan && B.plan.streamFailureAllowed && !B.plan.streamFailureAllowed()) { B.plan.noteNoAnswer(); return { connect: true }; }
+      return { failed: true };
+    }
     return authed(body).then(function (r) {
-      if (!r) return { failed: true };
+      if (!r) return failed();
       var j = r.json || {};
       // build 171: stop_remote = "Stoppen op dat apparaat" kan (oudere server: knop niet tonen)
       if (r.status === 403 && (r.errorCode === 'stream_limit' || j.streams)) return { limit: j.limit || 3, streams: parseStreams(j.streams), plan: j.plan || null, stopRemote: j.stop_remote === true };
       // build 167: alleen Lifetime; dit account moet eerst Lifetime activeren (scherm Activeer Lifetime)
       if (B.plan && B.plan.isActivationResponse(r)) return { activation: true, plan: j.plan || null };
-      return r.ok ? { ok: true } : { failed: true };
+      return r.ok ? { ok: true } : failed();
     });
   };
   A.streamPing = function (title) {
