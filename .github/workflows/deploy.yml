@@ -67,6 +67,8 @@ jobs:
           node tools/test/build196_test.js
           # build 197: geen emoji in de webspeler (avatars als pictogram, oude emoji omzetten, bronscan via tools/check_no_emoji.py)
           node tools/test/build197_test.js
+          # build 200: bekeken klopt met wat er nu bestaat en geldt over servers (build200_test)
+          node tools/test/build200_test.js
           # build 199: nieuwe-aflevering-tegel speelt de aflevering af (route, zoeken; build199_test)
           node tools/test/build199_test.js
           # build 198: afbeelding bij het programma van nu in de tv-gids via TMDB (opschonen, treffer, cache, wachtrij; build198_test)

@@ -357,7 +357,13 @@
   // build 154: ook via de inhoudssleutels (gezien op een andere server) en Trakt-gezien als dezelfde sleutels
   S.movieWatched = function (m) { return D.movieWatched(m) || B.trakt.isMovieWatched(m); };
   /** build 154: serie gezien (w:s: in het profiel, of alle uitgezonden afleveringen op Trakt). */
-  S.seriesWatched = function (s) { return D.seriesWatched(s) || B.trakt.isSeriesWatched(s); };
+  S.seriesWatched = function (s) {
+    var stored = D.seriesWatched(s) || B.trakt.isSeriesWatched(s);
+    if (!stored || !B.b200) return stored;
+    // build 200: alleen bekeken als alle reguliere afleveringen die nu bestaan bekeken zijn (een nieuwe aflevering haalt het vinkje weg)
+    var r = s.episodes && s.episodes.length ? { episodes: s.episodes } : (Lib.episodeCache && Lib.episodeCache[(s._src ? String(s._src.id).toLowerCase() + '|' : '') + s.id]);
+    return B.b200.seriesWatched(true, (r && r.episodes) || [], function (e) { return S.episodeWatched(s, e); });
+  };
   /** build 154: aflevering gezien (eigen id, ep:<serie>|s-e, inhoudssleutels of Trakt). */
   S.episodeWatched = function (series, ep) { return D.episodeWatched(series, ep) || (!!series && B.trakt.isEpisodeWatched(series, ep.season, ep.number)); };
   /**
