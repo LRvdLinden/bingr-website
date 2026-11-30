@@ -266,6 +266,25 @@ console.log('account: schrijven, lezen ±1, uitvinken, serie gezien, migratie, g
   setTokens(-60000); load('connections.js'); T = B.trakt; B.store.del('trakt.health');
   await T.refresh(true);
   assert.ok(B.connections.trakt(), 'koppeling blijft (opnieuw inloggen vervangt hem)');
+  // build 206: lokaal gezien en hervatpunt blijven bestaan na invalid_grant, na uitloggen en zonder Trakt-token
+  D.setMovieWatched(dune, true);
+  D.setProgress('xv-resume', { id: 'xv-resume', fraction: 0.42 });
+  const localOK = (msg) => {
+    assert.ok(D.movieWatched(dune), 'lokaal gezien blijft: ' + msg);
+    assert.ok(B.p173.watchedWith(D.movieWatched(dune), T.isLoggedIn(), false), 'S.movieWatched blijft waar: ' + msg);
+    assert.strictEqual(D.progress('xv-resume').fraction, 0.42, 'hervatpunt blijft: ' + msg);
+  };
+  localOK('na invalid_grant');
+  B.store.del('trakt.health'); setTokens(-60000); load('connections.js'); T = B.trakt; B.store.del('trakt.health');
+  http = (url) => /oauth\/token$/.test(url) ? { status: 400, json: { error: 'invalid_grant', error_description: 'session not found' } } : { status: 401, json: null };
+  await T.refresh(true); await T._get('/sync/last_activities').catch(() => {});
+  localOK('na herhaald invalid_grant en 401');
+  await T.logout();
+  assert.ok(!B.connections.trakt(), 'uitgelogd bij Trakt');
+  localOK('na uitloggen bij Trakt');
+  assert.ok(!T.isLoggedIn()); await T.refresh(true); await T.queue.flush();
+  localOK('zonder Trakt-token (sync en wachtrij doen niets)');
+  setTokens(D90); load('connections.js'); T = B.trakt; B.store.del('trakt.health');
   // tijdelijke fouten (5xx, netwerk): geen waarschuwing, pas na 24 uur
   B.store.del('trakt.health'); setTokens(D90); load('connections.js'); T = B.trakt;
   http = () => ({ status: 503, json: null });

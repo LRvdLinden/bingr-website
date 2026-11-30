@@ -191,6 +191,21 @@
   /** Build 206: terugvallen op de andere OAuth-host? Alleen bij een netwerkfout (status null/0) of een 5xx. */
   P.traktOAuthFallback = function (status) { return status == null || status === 0 || (status >= 500 && status <= 599); };
   P.TRAKT_OAUTH_HOSTS = ['https://auth.trakt.tv', 'https://api.trakt.tv'];
+  /**
+   * Build 206: vergelijkingswaarde van /sync/last_activities per onderdeel (movies.watched_at, episodes.watched_at,
+   * movies.paused_at, episodes.paused_at, watchlist.updated_at) in plaats van alleen `all` (dat ook bij waarderingen en
+   * lijsten verandert). Zijn alle onderdelen onbekend, dan `all`.
+   */
+  P.traktActivitySignature = function (act) {
+    act = act || {};
+    var g = function (o, k) { return o && o[k] ? String(o[k]) : ''; };
+    var parts = [g(act.movies, 'watched_at'), g(act.episodes, 'watched_at'), g(act.movies, 'paused_at'), g(act.episodes, 'paused_at'), g(act.watchlist, 'updated_at')];
+    return parts.some(function (p) { return p; }) ? parts.join('|') : (act.all || null);
+  };
+  /** Build 206: lokaal gezien is leidend; Trakt is een extra laag (alleen als Trakt meedoet). */
+  P.watchedWith = function (local, traktOn, traktHit) { return !!local || (!!traktOn && !!traktHit); };
+  /** Build 206: hervatpunt: lokaal eerst, Trakt alleen zonder lokaal punt. */
+  P.resumeFraction = function (local, trakt) { return local != null ? local : trakt != null ? trakt : 0; };
   /** Build 206: scrobble-stop onder 1% geeft 422 (te weinig voortgang): bewust overgeslagen, geen fout. progress in procenten. */
   P.traktScrobbleIgnorable = function (action, status, progress) { return action === 'stop' && status === 422 && progress < 1; };
   /** Build 206: sleutels van de plays in één geschiedenis-aanvraag (titel-id, seizoen-aflevering of film, watched_at). */

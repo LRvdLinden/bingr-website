@@ -104,6 +104,11 @@ eq(kP.length, 2, 'dubbele aflevering weg'); eq(P.traktAlreadySent(sentP, kP), fa
 eq(P.traktAlreadySent(sentP, P.traktPlayKeys('tt1', [{ season: 1, number: 2 }], 'T2')), false, 'ander tijdstip');
 eq(P.traktAlreadySent(sentP, P.traktPlayKeys('tt9', null, 'T1')), false); eq(P.traktAlreadySent(sentP, P.traktPlayKeys('tt9', null, 'T1')), true, 'film nog eens');
 eq(P.traktAlreadySent({}, []), false);
+eq(P.traktActivitySignature({ all: 'X', movies: { watched_at: 'm1', paused_at: 'mp' }, episodes: { watched_at: 'e1' }, watchlist: { updated_at: 'w1' } }), 'm1|e1|mp||w1', 'activiteit per onderdeel');
+eq(P.traktActivitySignature({ all: 'Y', movies: { watched_at: 'm1', paused_at: 'mp' }, episodes: { watched_at: 'e1' }, watchlist: { updated_at: 'w1' } }), 'm1|e1|mp||w1', 'alleen `all` verandert: zelfde');
+eq(P.traktActivitySignature({ all: 'X' }), 'X', 'terugval op all'); eq(P.traktActivitySignature(null), null);
+eq(P.watchedWith(true, false, false), true, 'lokaal gezien zonder Trakt'); eq(P.watchedWith(false, true, true), true); eq(P.watchedWith(false, false, true), false);
+eq(P.resumeFraction(0.4, 0.9), 0.4); eq(P.resumeFraction(null, 0.9), 0.9); eq(P.resumeFraction(null, null), 0);
 eq(P.traktRefreshFailure([500]), 'transient'); eq(P.traktRefreshFailure([]), 'transient');
 eq(P.traktShowWarning(null, now - 48 * H, now), false);
 eq(P.traktShowWarning('reauth', null, now), true); eq(P.traktShowWarning('locked', null, now), true);

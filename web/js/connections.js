@@ -598,7 +598,8 @@
     syncing = true;
     B.emit('traktStatus');
     return get('/sync/last_activities').then(function (act) {
-      var all = act && act.all;
+      // build 206: per onderdeel vergelijken (gezien, gepauzeerd, watchlist) in plaats van alleen `all`
+      var all = P.traktActivitySignature(act);
       if (!force && all && all === cacheT.activity && cacheT.keys.length) return;
       return Promise.all([get('/sync/watched/movies'), get('/sync/watched/shows', [['extended', 'full']])]).then(function (r) {
         var c = buildCache(r[0], r[1]);
