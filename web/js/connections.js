@@ -182,6 +182,25 @@
   Trakt.username = function () { var t = C.trakt(); return t ? t.username || '' : ''; };
   Trakt.scrobbleEnabled = function () { return B.bool(B.data.shared('traktScrobble', true)) !== false; };
   Trakt.lastScrobble = null;
+  /** Trakt-audit: waarom Trakt niet meedoet terwijl er wel een koppeling is ('profile', 'plan', 'off'), anders null. */
+  Trakt.skipReason = function () {
+    return P.traktSkipReason(!!C.trakt(), Trakt.allowed(), !B.plan || B.plan.has('trakt'), Trakt.scrobbleEnabled());
+  };
+  var shownSkip = {};
+  /**
+   * Korte melding bij het begin van het kijken (uitkomst van Trakt.scrobble('start')): titel niet gevonden, geen verbinding
+   * of waarom Trakt niet meedoet (één keer per reden per paginalading). null = niets te melden.
+   */
+  Trakt.startNotice = function (result) {
+    if (result === 'notfound') return L('Trakt: title not found, not synced');
+    if (result === 'failed') return L('Trakt: could not connect');
+    if (result !== 'skipped') return null;
+    var why = Trakt.skipReason();
+    if (!why || shownSkip[why]) return null;
+    shownSkip[why] = true;
+    return why === 'profile' ? L('Trakt: not synced (only the main profile syncs)')
+      : why === 'plan' ? L('Trakt: not synced (needs Bingr Lifetime)') : L('Trakt: not synced (turned off in Settings)');
+  };
 
   function apiHeaders(token) {
     var h = { 'Content-Type': 'application/json', 'trakt-api-version': '2', 'trakt-api-key': Trakt.clientID() };
@@ -461,6 +480,10 @@
     });
     if (y) {
       for (var i = 0; i < same.length; i++) { var my = B.int(same[i].year); if (my && Math.abs(my - y) <= 1) return same[i]; }
+      // Trakt-audit: aanbieders zetten bij een serie vaak het jaar van het laatste seizoen. Eén treffer met precies deze
+      // titel telt dan toch, tenzij het jaar van de aanbieder vóór het begin van die serie ligt (een latere serie met
+      // dezelfde naam is een andere serie). Bij films blijft het strikt.
+      if (show && same.length === 1) { var sy = B.int(same[0].year); if (!sy || y >= sy - 1) return same[0]; }
       return null;
     }
     return same.length === 1 ? same[0] : null;
@@ -477,8 +500,13 @@
     if (!q) return Promise.resolve(null);
     var params = [['query', q], ['limit', '10']];
     if (year) params.push(['years', (year - 1) + '-' + (year + 1)]);
-    return get('/search/' + (show ? 'show' : 'movie'), params, false).then(function (list) {
+    var path = '/search/' + (show ? 'show' : 'movie');
+    return get(path, params, false).then(function (list) {
       var m = pickHit(list, title, year, show);
+      // een serie met een afwijkend jaar valt buiten het jaarfilter van Trakt: nog eens zoeken zonder jaar
+      if (m || !show || !year) return m;
+      return get(path, [['query', q], ['limit', '10']], false).then(function (l2) { return pickHit(l2, title, year, show); });
+    }).then(function (m) {
       if (!m) return null;
       var ids = {};
       if (m.ids.tmdb != null) ids.tmdb = m.ids.tmdb;
@@ -742,14 +770,18 @@
     if (stop) pendingStops++;
     return resolveIds(item, isEp).then(function (ids) {
       if (!ids) { Trakt.lastScrobble = L('Not found on Trakt: %@', item.title); return 'notfound'; }
-      var body = { progress: B.clamp(progress * 100, 0, 100), app_version: '1.0.3' };
+      // Trakt telt een stop vanaf 80% als gezien, Bingr pas vanaf 85% (of 70% met < 3 minuten over): zonder vastgehouden
+      // "gezien" van de speler (die de grens haalde) blijft de voortgang onder de 80%, zoals Apple en Android
+      var pct = B.clamp(progress * 100, 0, 100);
+      if (stop && !qList.some(function (x) { return x.hold && x.op === 'add' && x.key === itemKey(item); })) pct = Math.min(pct, 79.9);
+      var body = { progress: pct, app_version: '1.0.3' };
       if (isEp) { body.show = { ids: ids }; body.episode = { season: item.season, number: item.episode }; }
       else body.movie = { ids: ids };
       return post('/scrobble/' + action, body).then(function (r) {
         if (r.status === 409) return 'ok'; // al gescrobbled (zelfde item, net nog)
         if (r.status < 200 || r.status >= 300) return 'failed';
-        var counted = stop && progress >= 0.8 && r.json && r.json.action === 'scrobble';
-        if (counted || (stop && progress >= 0.8 && !r.json)) {
+        var counted = stop && pct >= 80 && r.json && r.json.action === 'scrobble';
+        if (counted || (stop && pct >= 80 && !r.json)) {
           dropHeld(itemKey(item));
           addKeys(isEp ? WK.episodeKeys({ title: item.title, year: item.year, tmdb: ids.tmdb, imdb: ids.imdb }, item.season, item.episode)
             : WK.movieKeys({ title: item.title, year: item.year, tmdb: ids.tmdb, imdb: ids.imdb }));

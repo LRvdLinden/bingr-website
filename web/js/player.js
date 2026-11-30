@@ -490,7 +490,7 @@
     var watchedSeconds = 0, recorded = false, lastSave = 0, attempts = 0, triedBackup = false;
     var nextShown = false, nextDismissed = false, countdownTimer = null;
     var recapSeg = null;   // build 179 (#10): samenvatting ("Previously on…") uit IntroDB
-    var marker = null, extCues = null, extOffset = 0, extTimer = null, scrobbled = false, stopSent = false, traktMarked = false;
+    var marker = null, extCues = null, extOffset = 0, extTimer = null, scrobbled = false, stopSent = false, traktMarked = false, traktNoted = false;
     var failPos = 0; // plek bij de laatste fout (films/afleveringen), voor "Opnieuw"
     // build 179 (#3): automatisch een andere speler (één keer per stream)
     // build 179 (X2): live opnieuw verbinden met oplopende wachttijd (retryDelay), reden van de laatste stop in Diagnose
@@ -892,7 +892,7 @@
       renderInfo();
       showControls();
       clearExtSubs();
-      scrobbled = false; stopSent = false; traktMarked = false;
+      scrobbled = false; stopSent = false; traktMarked = false; traktNoted = false;
       streamStart().then(function (ok) { if (ok === false && gen === startGen) limited = true; }, B.noop);
       // limiet van de IPTV-provider (alleen Xtream) alvast ophalen; blokkeert niets
       B.providers.providerLimit.prime(isrc());
@@ -2012,6 +2012,8 @@
       if (action === 'start' && prog <= 0) prog = 0.001;
       B.trakt.scrobble(action, item, prog).then(function (r) {
         if (action === 'stop' && r === 'ok' && prog >= 0.8 && B.trakt.lastScrobble) U.toast(B.trakt.lastScrobble);
+        // Trakt-audit: bij het begin kort zeggen als Trakt niet meedoet (niet gevonden, geen verbinding, ander profiel, geen Lifetime, uitgezet)
+        if (action === 'start' && !closed && !traktNoted) { traktNoted = true; var note = B.trakt.startNotice && B.trakt.startNotice(r); if (note) U.toast(note, 4000); }
       }, B.noop);
     }
 

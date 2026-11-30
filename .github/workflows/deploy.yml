@@ -98,6 +98,8 @@ jobs:
           node tools/test/premium_test.js
           node tools/test/storage_test.js
           node tools/test/watched_test.js
+          # Trakt-audit: serie met afwijkend jaar, scrobble-stop onder 80%, aflevering zonder nummers, meldingen (trakt_audit_test)
+          node tools/test/trakt_audit_test.js
           node tools/test/catmerge_test.js
           node tools/test/proxyerror_test.js
           node tools/test/pin_test.js
