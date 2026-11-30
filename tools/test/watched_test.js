@@ -238,7 +238,7 @@ console.log('account: schrijven, lezen ±1, uitvinken, serie gezien, migratie, g
   http = (url) => /\/oauth\/token$/.test(url) ? { status: 400, json: { error: 'invalid_grant' } } : { status: 401, json: null };
   await T.refresh(true);
   assert.ok(T.warning() && T.warning().reauth, 'opnieuw inloggen nodig');
-  assert.strictEqual(T.warning().text, 'Reconnect with Trakt');
+  assert.strictEqual(T.warning().text, 'Link with Trakt again');
   // build 206: OAuth naar auth.trakt.tv; invalid_grant wordt niet bij api.trakt.tv herhaald (2 pogingen = 2 redirect-URI's)
   const oauthHosts = () => calls.filter((c) => /\/oauth\/token$/.test(c.url)).map((c) => c.url.replace(/\/oauth\/token$/, ''));
   calls.length = 0; B.store.del('trakt.health'); setTokens(-60000); load('connections.js'); T = B.trakt;

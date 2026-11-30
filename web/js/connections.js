@@ -390,7 +390,7 @@
     if (!Trakt.isLoggedIn() || !health || !P.traktShowWarning(health.kind, health.since, Date.now())) return null;
     var k = health.kind;
     return { kind: k, reauth: k === P.TRAKT_REAUTH,
-      text: k === P.TRAKT_REAUTH ? L('Reconnect with Trakt') : k === P.TRAKT_LOCKED ? L('Your Trakt account is locked. Check trakt.tv.') : L('Trakt: could not connect') };
+      text: k === P.TRAKT_REAUTH ? L('Link with Trakt again') : k === P.TRAKT_LOCKED ? L('Your Trakt account is locked. Check trakt.tv.') : L('Trakt: could not connect') };
   };
   /** "Nu synchroniseren": eerst de wachtrij versturen, dan alles ophalen. */
   Trakt.syncNow = function () {
@@ -428,7 +428,7 @@
     });
   }
   function traktError(status, kind) {
-    var e = new Error(kind === P.TRAKT_REAUTH ? L('Reconnect with Trakt') : kind === P.TRAKT_LOCKED ? L('Your Trakt account is locked. Check trakt.tv.') : 'Trakt ' + status);
+    var e = new Error(kind === P.TRAKT_REAUTH ? L('Link with Trakt again') : kind === P.TRAKT_LOCKED ? L('Your Trakt account is locked. Check trakt.tv.') : 'Trakt ' + status);
     e.status = status; e.kind = kind;
     return e;
   }

@@ -6,34 +6,34 @@
   'use strict';
   var T = {
   "ar": {
-    "Reconnect with Trakt": "أعد الربط مع Trakt"
+    "Link with Trakt again": "اربط حسابك بـ Trakt مرة أخرى"
   },
   "de": {
-    "Reconnect with Trakt": "Erneut mit Trakt verbinden"
+    "Link with Trakt again": "Erneut mit Trakt verknüpfen"
   },
   "es": {
-    "Reconnect with Trakt": "Vuelve a vincular con Trakt"
+    "Link with Trakt again": "Vincular con Trakt de nuevo"
   },
   "fr": {
-    "Reconnect with Trakt": "Reconnecter avec Trakt"
+    "Link with Trakt again": "Associer à nouveau avec Trakt"
   },
   "it": {
-    "Reconnect with Trakt": "Collega di nuovo Trakt"
+    "Link with Trakt again": "Collega di nuovo Trakt"
   },
   "nl": {
-    "Reconnect with Trakt": "Opnieuw koppelen met Trakt"
+    "Link with Trakt again": "Opnieuw koppelen met Trakt"
   },
   "pl": {
-    "Reconnect with Trakt": "Połącz ponownie z Trakt"
+    "Link with Trakt again": "Połącz ponownie z Trakt"
   },
   "pt": {
-    "Reconnect with Trakt": "Voltar a ligar ao Trakt"
+    "Link with Trakt again": "Associar ao Trakt novamente"
   },
   "tr": {
-    "Reconnect with Trakt": "Trakt ile yeniden bağlan"
+    "Link with Trakt again": "Trakt ile yeniden eşleştir"
   },
   "zh-Hans": {
-    "Reconnect with Trakt": "重新关联 Trakt"
+    "Link with Trakt again": "重新关联 Trakt"
   }
   };
   var all = window.BINGR_STRINGS = window.BINGR_STRINGS || {};

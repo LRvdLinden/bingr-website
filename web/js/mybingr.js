@@ -1164,7 +1164,7 @@
       var syncB = U.button(L('Sync now'), function () { T.syncNow().then(drawLinked); drawLinked(); }, { icon: 'refresh', primary: !(w && w.reauth) });
       if (T.isSyncing()) syncB.disabled = true;
       body.appendChild(h('div.dlg-buttons', [
-        w && w.reauth ? U.button(L('Reconnect with Trakt'), startFlow, { primary: true }) : null,
+        w && w.reauth ? U.button(L('Link with Trakt again'), startFlow, { primary: true }) : null,
         syncB,
         U.button(L('Sign out of Trakt'), function () {
           U.confirm(L('Sign out of Trakt'), null, L('Sign out'), function () { T.logout(); if (dlg) dlg.close(); }, { danger: true });
