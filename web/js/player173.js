@@ -194,6 +194,18 @@
     return remote.expiresAt >= local.expiresAt;
   };
 
+  /**
+   * Trakt-audit: waarom doet Trakt niet mee terwijl er wel een koppeling is? 'profile' (alleen het hoofdprofiel), 'plan'
+   * (Trakt hoort bij Lifetime) of 'off' (Stuur wat ik kijk uit); null = het doet mee, of er is geen koppeling.
+   */
+  P.traktSkipReason = function (linked, profileAllowed, entitled, scrobbleOn) {
+    if (!linked) return null;
+    if (!profileAllowed) return 'profile';
+    if (!entitled) return 'plan';
+    if (!scrobbleOn) return 'off';
+    return null;
+  };
+
   // MARK: 0c. OpenSubtitles
 
   /** Het token is ongeveer 24 uur geldig; na 23 uur vooraf stil vernieuwen. */
