@@ -1073,7 +1073,7 @@
         if (epg) for (var i = 0; i < list.length; i++) if (list[i].epgID && String(list[i].epgID).trim().toLowerCase() === epg) { hit = list[i]; byEpg = true; break; }
         if (!hit) for (var j = 0; j < list.length; j++) if (Lib.normalizeName(list[j].name) === norm) { hit = list[j]; break; }
         if (!hit || (!hit.streamURL && !hit.stalkerCmd)) return null;
-        return { source: src, name: hit.name, url: hit.streamURL, stalkerCmd: hit.stalkerCmd, byEpg: byEpg };
+        return { source: src, name: hit.name, url: hit.streamURL, stalkerCmd: hit.stalkerCmd, byEpg: byEpg, channel: hit };
       }).catch(function () { return null; });
     })).then(function (r) { return r.filter(Boolean).sort(function (a, b) { return (b.byEpg ? 1 : 0) - (a.byEpg ? 1 : 0); }); });
   };

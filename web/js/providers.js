@@ -178,9 +178,9 @@
    * Verbindingslimiet van de provider (user_info.max_connections / active_cons), vers opgehaald, of null als de
    * server die niet meestuurt. Korte time-out: alleen om bij een mislukte stream de juiste foutmelding te kiezen.
    */
-  Xtream.prototype.connections = function () {
+  Xtream.prototype.connections = function (timeout) {
     var self = this;
-    return B.getJSON(this.api(), null, 6000).then(function (r) {
+    return B.getJSON(this.api(), null, timeout || 6000).then(function (r) {
       var c = providerConnections(r && r.user_info);
       if (c) P.providerLimit.store(self.server, self.username, c);
       return c;
@@ -217,6 +217,29 @@
       var e = this.cache[x.server + '|' + x.username];
       if (e && Date.now() - e.at < 60000) return;
       x.connections().then(B.noop, B.noop);
+    },
+    /** Build 208: sleutel van het provideraccount (server + gebruiker): twee servers met hetzelfde account delen de limiet. */
+    keyOf: function (src) {
+      var x = this.client(src);
+      return x ? (x.server + '|' + x.username).toLowerCase() : null;
+    },
+    /** Build 208: bewaarde stand als die jonger is dan ttl (ms): {max, active}, null = geen limiet bekend, undefined = verversen. */
+    peek: function (src, ttl) {
+      var x = this.client(src);
+      if (!x) return null;
+      var e = this.cache[x.server + '|' + x.username];
+      return e && Date.now() - e.at < ttl ? e.c : undefined;
+    },
+    /** Build 208: stand van de limiet (bewaard als die vers is, anders met een korte time-out ophalen); null als onbekend. */
+    status: function (src, ttl, timeout) {
+      var self = this, x = this.client(src);
+      if (!x) return Promise.resolve(null);
+      var k = x.server + '|' + x.username, e = this.cache[k];
+      if (e && Date.now() - e.at < ttl) return Promise.resolve(e.c);
+      return x.connections(timeout).then(function (c) {
+        if (!c) self.cache[k] = { c: null, at: Date.now() };
+        return c;
+      });
     },
     /** Tip onder de providermelding: een net gesloten verbinding telt bij de provider vaak nog even mee. */
     tip: function () {
