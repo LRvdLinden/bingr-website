@@ -206,6 +206,70 @@
   P.watchedWith = function (local, traktOn, traktHit) { return !!local || (!!traktOn && !!traktHit); };
   /** Build 206: hervatpunt: lokaal eerst, Trakt alleen zonder lokaal punt. */
   P.resumeFraction = function (local, trakt) { return local != null ? local : trakt != null ? trakt : 0; };
+  // MARK: build 206: beoordelingen van Trakt (publiek endpoint, zonder token; Trakt is alleen verrijking)
+
+  P.RATINGS_TTL = 12 * 3600000;
+  P.RATINGS_MISS_TTL = 3600000;
+  P.RATINGS_WINDOW = 300000;
+  P.RATINGS_MAX = 450;
+  var R_TENS = { trakt: 1, tmdb: 1, imdb: 1, myanimelist: 1 };
+  var R_ORDER = ['tmdb', 'imdb', 'metascore', 'rotten_tomatoes', 'myanimelist'];
+  var R_ALIAS = { trakt: ['trakt'], tmdb: ['tmdb', 'themoviedb'], imdb: ['imdb'], metascore: ['metascore', 'metacritic', 'metacritic_score'],
+    rotten_tomatoes: ['rotten_tomatoes', 'rottentomatoes', 'tomatometer', 'rotten'], myanimelist: ['myanimelist', 'mal'] };
+  P.RATING_NAMES = { trakt: 'Trakt', tmdb: 'TMDB', imdb: 'IMDb', metascore: 'Metascore', rotten_tomatoes: 'Rotten Tomatoes', myanimelist: 'MyAnimeList' };
+  function rnum(v) { var n = typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v) : NaN; return isFinite(n) ? n : null; }
+  function rdist(v) {
+    if (!v || typeof v !== 'object') return null;
+    var out = [], sum = 0, i;
+    for (i = 1; i <= 10; i++) { var n = Math.max(0, Math.floor(rnum(Array.isArray(v) ? v[i - 1] : v[String(i)]) || 0)); out.push(n); sum += n; }
+    return sum > 0 && (!Array.isArray(v) || v.length === 10) ? out : null;
+  }
+  function rentry(key, v) {
+    var raw, votes = null, dist = null;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      var r = rnum(v.rating != null ? v.rating : v.score != null ? v.score : v.value);
+      raw = r; var vo = rnum(v.votes); votes = vo != null && vo > 0 ? Math.floor(vo) : null; dist = rdist(v.distribution);
+    } else raw = rnum(v);
+    if (raw == null || raw <= 0 || raw > 100 || (R_TENS[key] && raw > 10)) return null;
+    var text = R_TENS[key] ? raw.toFixed(1) : key === 'rotten_tomatoes' ? Math.round(raw) + '%' : String(Math.round(raw));
+    return { key: key, source: P.RATING_NAMES[key], text: text, score: raw, votes: votes, distribution: dist };
+  }
+  /** Antwoord van een ratings-endpoint (extended=all) -> {trakt, others} of null; null/0/ongeldig = weglaten, nooit een fout. */
+  P.traktRatingsParse = function (j) {
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+    var layers = [j, j.ratings, j.external, j.external_ratings].filter(function (l) { return l && typeof l === 'object' && !Array.isArray(l); });
+    function find(key) {
+      for (var i = 0; i < layers.length; i++) for (var a = 0; a < R_ALIAS[key].length; a++) if (layers[i][R_ALIAS[key][a]] != null) return layers[i][R_ALIAS[key][a]];
+      return null;
+    }
+    var trakt = rentry('trakt', find('trakt')) || (j.rating != null ? rentry('trakt', j) : null);
+    var others = R_ORDER.map(function (k) { return rentry(k, find(k)); }).filter(Boolean);
+    return trakt || others.length ? { trakt: trakt, others: others } : null;
+  };
+  P.traktRatingsPath = function (kind, id, season, episode) {
+    id = id == null ? '' : String(id).trim();
+    if (!id || /[\/?#]/.test(id)) return null;
+    if (kind === 'movie') return '/movies/' + id + '/ratings';
+    if (season == null) return '/shows/' + id + '/ratings';
+    if (episode == null) return '/shows/' + id + '/seasons/' + season + '/ratings';
+    return '/shows/' + id + '/seasons/' + season + '/episodes/' + episode + '/ratings';
+  };
+  P.traktRatingsFresh = function (at, found, now) { var age = now - at; return age >= 0 && age < (found ? P.RATINGS_TTL : P.RATINGS_MISS_TTL); };
+  P.traktRatingsAllow = function (history, now) { return history.filter(function (t) { var a = now - t; return a >= 0 && a < P.RATINGS_WINDOW; }).length < P.RATINGS_MAX; };
+  P.traktRatingsPrune = function (history, now) { return history.filter(function (t) { var a = now - t; return a >= 0 && a < P.RATINGS_WINDOW; }); };
+  P.traktRatingsWait = function (retryAfterSec) { return retryAfterSec != null && retryAfterSec > 0 ? Math.min(retryAfterSec * 1000, 3600000) : 60000; };
+  P.traktRatingBars = function (dist) {
+    if (!dist || dist.length !== 10) return [];
+    var mx = Math.max.apply(null, dist);
+    return mx > 0 ? dist.map(function (n) { return n / mx; }) : [];
+  };
+  P.traktVotesText = function (v) { return v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 10000 ? Math.round(v / 1000) + 'K' : v >= 1000 ? (v / 1000).toFixed(1) + 'K' : String(v); };
+  var R_SHOWN = { IMDb: ['imdb'], TMDB: ['tmdb'], Metascore: ['metacritic', 'metascore'], 'Rotten Tomatoes': ['tomatoes', 'rottentomatoes', 'rotten_tomatoes'], MyAnimeList: ['myanimelist', 'mal'] };
+  /** Waarden die al in de bestaande Beoordelingen-rij (MDBList) staan niet dubbel tonen. shown = bronsleutels van die rij. */
+  P.traktRatingsDropShown = function (others, shown) {
+    var s = (shown || []).map(function (x) { return String(x).toLowerCase(); });
+    return (others || []).filter(function (e) { return !(R_SHOWN[e.source] || []).some(function (k) { return s.indexOf(k) >= 0; }); });
+  };
   /** Build 206: scrobble-stop onder 1% geeft 422 (te weinig voortgang): bewust overgeslagen, geen fout. progress in procenten. */
   P.traktScrobbleIgnorable = function (action, status, progress) { return action === 'stop' && status === 422 && progress < 1; };
   /** Build 206: sleutels van de plays in één geschiedenis-aanvraag (titel-id, seizoen-aflevering of film, watched_at). */

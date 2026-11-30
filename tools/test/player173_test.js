@@ -109,6 +109,29 @@ eq(P.traktActivitySignature({ all: 'Y', movies: { watched_at: 'm1', paused_at: '
 eq(P.traktActivitySignature({ all: 'X' }), 'X', 'terugval op all'); eq(P.traktActivitySignature(null), null);
 eq(P.watchedWith(true, false, false), true, 'lokaal gezien zonder Trakt'); eq(P.watchedWith(false, true, true), true); eq(P.watchedWith(false, false, true), false);
 eq(P.resumeFraction(0.4, 0.9), 0.4); eq(P.resumeFraction(null, 0.9), 0.9); eq(P.resumeFraction(null, null), 0);
+// build 206: beoordelingen van Trakt
+var rt = P.traktRatingsParse({ ratings: { trakt: { rating: 8.4567, votes: 12345, distribution: { 1: 10, 2: 0, 3: 5, 4: 0, 5: 0, 6: 0, 7: 20, 8: 40, 9: 80, 10: 100 } }, tmdb: { rating: 8.1 }, imdb: { rating: 8.2, votes: 5 },
+  metascore: { rating: 75 }, rotten_tomatoes: { rating: 91, type: 'critic' }, myanimelist: null } });
+eq(rt.trakt.text, '8.5'); eq(rt.trakt.votes, 12345); eq(rt.trakt.distribution.length, 10);
+eq(rt.others.map(function (e) { return e.source + ' ' + e.text; }), ['TMDB 8.1', 'IMDb 8.2', 'Metascore 75', 'Rotten Tomatoes 91%'], 'bronnen, null verborgen');
+eq(P.traktRatingsParse({ myanimelist: { rating: 7.9 } }).others.map(function (e) { return e.source + ' ' + e.text; }), ['MyAnimeList 7.9'], 'MyAnimeList alleen als aanwezig');
+eq(P.traktRatingsParse({ rating: 8, votes: 50, distribution: { 1: 1, 10: 3 } }).trakt.text, '8.0', 'klassiek');
+eq(P.traktRatingsParse({ external: { tmdb: 7.7 } }).others[0].text, '7.7');
+eq(P.traktRatingsParse(null), null); eq(P.traktRatingsParse({}), null); eq(P.traktRatingsParse('x'), null); eq(P.traktRatingsParse([1]), null);
+eq(P.traktRatingsParse({ rating: 0, votes: 0, imdb: 0, tmdb: null }), null, 'alles 0/null');
+eq(P.traktRatingsParse({ imdb: 81, metascore: 250 }), null, 'buiten bereik');
+eq(P.traktRatingsPath('movie', 'tt1'), '/movies/tt1/ratings'); eq(P.traktRatingsPath('show', 'tt1'), '/shows/tt1/ratings');
+eq(P.traktRatingsPath('show', 'tt1', 2), '/shows/tt1/seasons/2/ratings'); eq(P.traktRatingsPath('show', 'tt1', 2, 5), '/shows/tt1/seasons/2/episodes/5/ratings');
+eq(P.traktRatingsPath('movie', null), null); eq(P.traktRatingsPath('movie', 'tt1/../x'), null);
+eq(P.traktRatingsFresh(0, true, 11 * 3600000), true); eq(P.traktRatingsFresh(0, true, 12 * 3600000), false);
+eq(P.traktRatingsFresh(0, false, 1800000), true); eq(P.traktRatingsFresh(0, false, 7200000), false);
+eq(P.traktRatingsAllow(new Array(449).fill(1000), 2000), true); eq(P.traktRatingsAllow(new Array(450).fill(1000), 2000), false); eq(P.traktRatingsAllow(new Array(450).fill(1000), 400000), true);
+eq(P.traktRatingsWait(120), 120000); eq(P.traktRatingsWait(null), 60000); eq(P.traktRatingsWait(999999), 3600000);
+eq(P.traktRatingBars([10, 0, 5, 0, 0, 0, 20, 40, 80, 100])[9], 1); eq(P.traktRatingBars(null), []); eq(P.traktRatingBars([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), []);
+eq(P.traktVotesText(999), '999'); eq(P.traktVotesText(1234), '1.2K'); eq(P.traktVotesText(25000), '25K'); eq(P.traktVotesText(1500000), '1.5M');
+eq(P.traktRatingsDropShown(rt.others, ['imdb', 'tomatoes', 'metacritic', 'tmdb']), [], 'niet dubbel met MDBList');
+eq(P.traktRatingsDropShown(rt.others, ['tomatoesaudience']).length, 4, 'publiek is iets anders');
+eq(P.traktRatingsDropShown(rt.others, ['imdb']).map(function (e) { return e.source; }), ['TMDB', 'Metascore', 'Rotten Tomatoes']);
 eq(P.traktRefreshFailure([500]), 'transient'); eq(P.traktRefreshFailure([]), 'transient');
 eq(P.traktShowWarning(null, now - 48 * H, now), false);
 eq(P.traktShowWarning('reauth', null, now), true); eq(P.traktShowWarning('locked', null, now), true);

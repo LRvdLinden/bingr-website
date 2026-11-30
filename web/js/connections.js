@@ -447,6 +447,43 @@
   }
   function post(path, body) { return call('POST', path, body); }
   Trakt._get = get;
+
+  // MARK: build 206: beoordelingen van Trakt (publiek, alleen trakt-api-key, geen token; ook zonder Trakt-account)
+  // Cache 12 uur (1 uur als er niets was) in deze browser, 429/Retry-After respecteren, hooguit 450 aanvragen per 5 minuten.
+  // Bij een fout, 404 of null: null (het blok blijft weg; nooit een melding of spinner). Raakt de lokale kijkstatus niet.
+  var RKEY = 'trakt.ratings.v1', rMem = null, rLoading = null, rHist = [], rBlocked = 0, rInflight = {};
+  function rLoad() {
+    if (rMem) return Promise.resolve();
+    if (!rLoading) rLoading = Promise.resolve().then(function () { return B.idb.get(RKEY); }).then(function (c) { rMem = c && typeof c === 'object' ? c : {}; }, function () { rMem = {}; });
+    return rLoading;
+  }
+  function rSave() {
+    var keys = Object.keys(rMem);
+    if (keys.length > 80) keys.sort(function (a, b) { return rMem[b].at - rMem[a].at; }).slice(60).forEach(function (k) { delete rMem[k]; });
+    try { B.idb.set(RKEY, rMem); } catch (e) { /* geen opslag: dan alleen in het geheugen */ }
+  }
+  /** path = P.traktRatingsPath(...); resolve {trakt, others} of null. */
+  Trakt.ratings = function (path) {
+    if (!path || !Trakt.clientID()) return Promise.resolve(null);
+    return rLoad().then(function () {
+      var now = Date.now(), hit = rMem[path], res = hit ? P.traktRatingsParse(hit.j) : null;
+      if (hit && P.traktRatingsFresh(hit.at, !!res, now)) return res;
+      if (now < rBlocked) return res;
+      if (rInflight[path]) return rInflight[path];
+      rHist = P.traktRatingsPrune(rHist, now);
+      if (!P.traktRatingsAllow(rHist, now)) return res;
+      rHist.push(now);
+      var p = B.http(B.query(BASE + path, [['extended', 'all']]), { headers: apiHeaders(null), timeout: 15000 }).then(function (r) {
+        if (r.status === 429) { var ra = retryAfter(r); rBlocked = now + P.traktRatingsWait(ra != null ? ra / 1000 : null); return res; }
+        if (r.status === 404) { rMem[path] = { at: now, j: null }; rSave(); return null; }
+        if (r.status < 200 || r.status >= 300) return res;
+        rMem[path] = { at: now, j: r.json || null }; rSave();
+        return P.traktRatingsParse(r.json);
+      }, function () { return res; }).then(function (x) { delete rInflight[path]; return x; }, function () { delete rInflight[path]; return res; });
+      rInflight[path] = p;
+      return p;
+    });
+  };
   Trakt._call = call;
 
   // MARK: koppelen (build 154): inhoudssleutels, ids naar Trakt, zoeken alleen met de juiste titel en het juiste jaar
