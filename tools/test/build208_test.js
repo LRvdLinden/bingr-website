@@ -1,0 +1,197 @@
+'use strict';
+// Build 208: bezette stream = automatisch een andere server (web/js/build208.js). Pure logica (bezet?, volgende server, zoeken op
+// volgorde, melding en banner) en de koppeling aan B.player.open met nepservers: een lopende stream wordt nooit afgebroken als er
+// niets vrij is. Draaien: node tools/test/build208_test.js
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const WEB = path.join(__dirname, '../../web/js');
+const ls = new Map();
+global.window = globalThis;
+globalThis.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k), key: (i) => [...ls.keys()][i], get length() { return ls.size; } };
+globalThis.document = { readyState: 'complete', hidden: false, visibilityState: 'visible', documentElement: { getAttribute: () => null, dir: 'ltr' }, addEventListener: () => {}, createElement: () => ({}), querySelector: () => null };
+globalThis.addEventListener = () => {};
+globalThis.setInterval = () => 0;
+Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'nl-NL', onLine: true }, configurable: true });
+const load = (f) => (0, eval)(fs.readFileSync(path.join(WEB, f), 'utf8'));
+load('core.js');
+const B = globalThis.B;
+let n = 0;
+const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
+// vertalingen: nl uit strings-b208.js
+load('strings-b208.js');
+B.lang = 'nl';
+load('build208.js');
+const X = B.b208;
+
+(async () => {
+  // MARK: bezet herkennen
+  eq(X.isBusy({ max: 1, active: 1 }, false), true, 'max 1, 1 actief = bezet');
+  eq(X.isBusy({ max: 2, active: 1 }, false), false, 'nog een vrije verbinding');
+  eq(X.isBusy({ max: 2, active: 2 }, false), true);
+  eq(X.isBusy({ max: 2, active: 3 }, false), true, 'meer actief dan max (achterlopende teller) = bezet');
+  eq(X.isBusy({ max: 0, active: 5 }, false), false, 'max 0 = geen limiet bekend');
+  eq(X.isBusy(null, false), false, 'onbekend = niet bezet');
+  eq(X.isBusy({ max: 1, active: 1 }, true), false, 'eigen stream op dezelfde provider wordt vervangen: vrij');
+  eq(X.isBusy({ max: 2, active: 2 }, true), false, 'eigen + een ander apparaat, max 2: vervangen = vrij');
+  eq(X.isBusy({ max: 1, active: 2 }, true), true, 'andere verbinding staat er nog bij: bezet');
+  eq(X.isBusy({ max: '1', active: '1' }, false), true, 'tekst uit user_info');
+
+  // MARK: volgende server
+  const srv = [{ id: 'a', key: 'ka', name: 'A' }, { id: 'b', key: 'kb', name: 'B' }, { id: 'c', name: 'C' }];
+  eq(X.nextServer(srv, {}).id, 'a');
+  eq(X.nextServer(srv, { ka: true }).id, 'b');
+  eq(X.nextServer(srv, { ka: true, kb: true }).id, 'c', 'zonder key geldt het id');
+  eq(X.nextServer(srv, { ka: true, kb: true, c: true }), null);
+  eq(X.nextServer([], null), null);
+
+  // MARK: zoeken op volgorde
+  const mk = (conns, have, own) => ({
+    servers: srv, knownBusy: { ka: true },
+    candidate: (s) => Promise.resolve(have[s.id] ? { id: s.id } : null),
+    status: (s) => Promise.resolve(conns[s.id] || null),
+    own: (s) => !!(own && own[s.id])
+  });
+  let r = await X.run(mk({ b: { max: 1, active: 0 } }, { b: 1, c: 1 }));
+  eq(r.found.server.id, 'b', 'eerste vrije server');
+  eq(r.rows, [{ id: 'a', name: 'A', state: 'busy' }], 'oorspronkelijke server staat als bezet in de lijst');
+  r = await X.run(mk({ b: { max: 1, active: 1 }, c: { max: 3, active: 1 } }, { b: 1, c: 1 }));
+  eq(r.found.server.id, 'c', 'bezette server overgeslagen');
+  eq(r.rows.map((x) => x.id + ':' + x.state), ['a:busy', 'b:busy']);
+  r = await X.run(mk({ b: { max: 1, active: 1 } }, { b: 1 }));
+  eq(r.found, null, 'alles bezet of niet beschikbaar');
+  eq(r.rows.map((x) => x.id + ':' + x.state), ['a:busy', 'b:busy', 'c:unavailable']);
+  r = await X.run(mk({}, {}));
+  eq(r.rows.map((x) => x.state), ['busy', 'unavailable', 'unavailable'], 'titel staat nergens');
+  r = await X.run(mk({ b: { max: 1, active: 1 } }, { b: 1 }, { b: true }));
+  eq(r.found.server.id, 'b', 'eigen stream op server b: die verbinding komt vrij');
+  // twee servers met hetzelfde provideraccount delen de limiet (zelfde key): tweede wordt zonder controle als bezet getoond
+  let asked = [];
+  r = await X.run({ servers: [{ id: 'a', key: 'k', name: 'A' }, { id: 'a2', key: 'k', name: 'A2' }, { id: 'z', key: 'kz', name: 'Z' }], knownBusy: { k: true },
+    candidate: (s) => { asked.push(s.id); return Promise.resolve({}); }, status: () => Promise.resolve(null), own: () => false });
+  eq(asked, ['z'], 'servers met dezelfde provider-sleutel worden overgeslagen');
+  eq(r.found.server.id, 'z');
+  // fouten: time-out bij de status = niet bezet (wel proberen); fout bij zoeken = niet beschikbaar
+  r = await X.run({ servers: [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }], candidate: (s) => (s.id === 'x' ? Promise.reject(new Error('boom')) : Promise.resolve({})),
+    status: () => Promise.reject(new Error('timeout')) });
+  eq(r.rows, [{ id: 'x', name: 'X', state: 'unavailable' }]); eq(r.found.server.id, 'y');
+
+  // MARK: melding en banner
+  let m = X.notice('Test Film', true, [{ id: 'a', name: 'Server A', state: 'busy' }, { id: 'b', name: 'Server B', state: 'unavailable' }]);
+  eq(m.title, 'Alle streams bezet');
+  eq(m.text, 'Er is op geen van je servers een vrije stream voor Test Film. Wat je al kijkt, speelt gewoon door.');
+  eq(m.rows, [{ name: 'Server A', state: 'busy', label: 'bezet' }, { name: 'Server B', state: 'unavailable', label: 'niet beschikbaar' }]);
+  m = X.notice('Test Film', false, []);
+  eq(m.text, 'Er is op geen van je servers een vrije stream voor Test Film. Probeer het later opnieuw.');
+  eq(X.banner('Server A', 'Test Film', 'Server B'), 'Server A is bezet. Bingr speelt Test Film nu af via Server B.');
+  B.lang = 'en';
+  eq(X.banner('Server A', 'Test Film', 'Server B'), 'Server A is busy. Bingr is now playing Test Film via Server B.');
+  eq(X.notice('X', true, []).title, 'All streams busy');
+  B.lang = 'nl';
+
+  // MARK: alle talen hebben alle teksten
+  const keys = ['All streams busy', 'There is no free stream on any of your servers for %@. What you are already watching keeps playing.',
+    'There is no free stream on any of your servers for %@. Try again later.', 'busy', 'not available', '%@ is busy. Bingr is now playing %@ via %@.'];
+  for (const lg of ['ar', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'tr', 'zh-Hans']) {
+    for (const k of keys) {
+      const v = (globalThis.BINGR_STRINGS[lg] || {})[k];
+      assert.ok(v && v !== k, lg + ': ' + k); n++;
+      eq((v.match(/%@/g) || []).length, (k.match(/%@/g) || []).length, lg + ': aantal %@ in ' + k);
+    }
+  }
+
+  // MARK: koppeling aan B.player.open (nepservers)
+  const SA = { id: 'A', name: 'Server A', kind: 'Xtream Codes' }, SB = { id: 'B', name: 'Server B', kind: 'Xtream Codes' }, SC = { id: 'C', name: 'Server C', kind: 'Xtream Codes' };
+  const conns = { A: { max: 1, active: 1 }, B: { max: 1, active: 1 }, C: { max: 2, active: 0 } };
+  let freshCalls = 0;
+  B.data = { sources: [SA, SB, SC], supportedKinds: ['Xtream Codes'] };
+  B.lib = { source: SA, backupChannels: () => Promise.resolve([{ source: SB, name: 'NPO 1', url: 'u-b', channel: { id: 'b1', name: 'NPO 1', streamURL: 'u-b' } }, { source: SC, name: 'NPO 1', url: 'u-c', channel: { id: 'c1', name: 'NPO 1', streamURL: 'u-c' } }]), resolveBackup: (h) => Promise.resolve(h.url) };
+  B.xs = { orderedSources: () => [SA, SB, SC], alternatives: () => [] };
+  const toasts = [], modals = [];
+  B.ui = { h: () => ({}), toast: (t) => toasts.push(t), modal: (o) => { modals.push(o); return { layer: null }; } };
+  const cache = {};
+  const keyOf = (s) => 'srv-' + s.id;
+  B.providers = { providerLimit: {
+    keyOf, peek: (s, ttl) => (cache[s.id] === undefined ? undefined : cache[s.id]),
+    status: (s) => { freshCalls++; cache[s.id] = conns[s.id] || null; return Promise.resolve(cache[s.id]); } } };
+  const opened = [];
+  let playingNow = true, curItem = null;
+  B.player = { current: null, channelItem: (c) => ({ type: 'live', id: c.id, title: c.name, streamURL: c.streamURL, channel: c, _src: c._src || null }),
+    open: function (item, ctx) { opened.push({ item, ctx }); return { ok: 1 }; } };
+  B.player.current = { playing: () => playingNow, item: () => curItem };
+  B.chanName = (x) => x; B.showName = (x) => x;
+  load('build208.js');
+  const itemA = { type: 'live', id: 'a1', title: 'NPO 1', streamURL: 'u-a', channel: { id: 'a1', name: 'NPO 1', epgID: 'npo1', _src: null }, _src: SA };
+
+  // 1. server A bezet, B bezet, C vrij: C afspelen, banner, speler van A (huidige) niet eerst gesloten
+  curItem = { type: 'live', _src: SC };   // er speelt iets op server C (andere provider) -> telt daar als eigen stream
+  B.player.open(itemA, {});
+  await tick(); await tick(); await tick();
+  eq(opened.length, 1, 'precies een open');
+  eq(opened[0].item._src.id, 'C', 'omgeleid naar server C');
+  eq(opened[0].ctx.b208Checked, true);
+  eq(toasts, ['Server A is bezet. Bingr speelt NPO 1 nu af via Server C.']);
+  eq(modals.length, 0);
+
+  // 2. alles bezet: niets openen (de lopende stream blijft), melding met drie rijen
+  opened.length = 0; toasts.length = 0;
+  Object.keys(cache).forEach((k) => delete cache[k]);
+  conns.C = { max: 1, active: 1 };
+  curItem = { type: 'live', _src: { id: 'Z' } };   // speelt op een andere, onbekende provider
+  B.player.open(itemA, {});
+  await tick(); await tick(); await tick();
+  eq(opened.length, 0, 'bij alles bezet wordt B.player.open (en dus het afbreken van de lopende speler) niet aangeroepen');
+  eq(toasts.length, 0);
+  eq(modals.length, 1);
+  eq(modals[0].title, 'Alle streams bezet');
+  eq(modals[0].text.indexOf('speelt gewoon door') > 0, true, 'er speelt iets: tekst "speelt gewoon door"');
+  eq(modals[0].buttons.map((b) => b.label), ['Try again', 'Close'].map((k) => B.L(k)));
+  // Opnieuw proberen: nu is C vrij
+  conns.C = { max: 2, active: 0 }; Object.keys(cache).forEach((k) => delete cache[k]);
+  modals[0].buttons[0].fn();
+  await tick(); await tick(); await tick();
+  eq(opened.length, 1); eq(opened[0].item._src.id, 'C', 'opnieuw proberen vindt nu server C');
+
+  // 3. niets speelt: andere tekst
+  opened.length = 0; modals.length = 0;
+  conns.C = { max: 1, active: 1 }; Object.keys(cache).forEach((k) => delete cache[k]);
+  playingNow = false;
+  B.player.open(itemA, {});
+  await tick(); await tick(); await tick();
+  eq(modals.length, 1); eq(modals[0].text.indexOf('Probeer het later opnieuw') > 0, true);
+  playingNow = true;
+
+  // 4. server A vrij (of onbekend): gewoon openen, zonder omleiding
+  opened.length = 0; modals.length = 0; toasts.length = 0;
+  conns.A = { max: 2, active: 1 }; Object.keys(cache).forEach((k) => delete cache[k]);
+  const r4 = B.player.open(itemA, {});
+  await tick();
+  eq(opened.length, 1); eq(opened[0].item, itemA); eq(toasts.length, 0);
+  // 5. eigen stream op dezelfde provider (zappen op server A met max 1): niet bezet, gewoon vervangen
+  opened.length = 0; conns.A = { max: 1, active: 1 }; Object.keys(cache).forEach((k) => delete cache[k]);
+  curItem = { type: 'live', _src: SA };
+  B.player.open(itemA, {});
+  await tick(); await tick();
+  eq(opened.length, 1); eq(opened[0].item, itemA, 'zappen binnen dezelfde provider werkt gewoon');
+  // 6. bewaarde stand (peek) wordt gebruikt zonder nieuwe aanvraag
+  opened.length = 0; freshCalls = 0; cache.A = { max: 5, active: 0 };
+  B.player.open(itemA, {});
+  eq(opened.length, 1, 'vers bewaard: meteen synchroon openen'); eq(freshCalls, 0);
+  // 7. al gecontroleerde ctx en M3U-bron: niet nogmaals
+  opened.length = 0;
+  B.player.open(itemA, { b208Checked: true });
+  eq(opened.length, 1);
+  B.player.open({ type: 'live', id: 'm', title: 'M', _src: { id: 'M', kind: 'M3U / M3U8' } }, {});
+  eq(opened.length, 2, 'M3U heeft geen verbindingslimiet: ongemoeid');
+  eq(X.applies({ type: 'catchup', _src: SA }, {}), false);
+
+  // 8. recover (stream startte niet terwijl de provider vol zit): zoekt verder, sluit de oorspronkelijke server uit
+  opened.length = 0; conns.A = { max: 1, active: 1 }; conns.B = { max: 1, active: 0 }; Object.keys(cache).forEach((k) => delete cache[k]);
+  playingNow = false; curItem = null;
+  B.b208.recover(itemA, {}, SA);
+  await tick(); await tick(); await tick();
+  eq(opened.length, 1); eq(opened[0].item._src.id, 'B');
+  eq(opened[0].ctx.b208Busy, ['srv-A'], 'oorspronkelijke server onthouden als bezet');
+
+  console.log('build208_test: ' + n + ' controles geslaagd');
+})().catch((e) => { console.error(e); process.exit(1); });

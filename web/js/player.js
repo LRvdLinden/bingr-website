@@ -556,7 +556,9 @@
     var panel = h('div.pl-panel', { role: 'dialog', 'aria-modal': 'false' }); panel.style.display = 'none';
     var tapFx = h('div.pl-tapfx', { 'aria-hidden': 'true' });
     var root = h('div.player', { role: 'dialog', 'aria-label': L('Player') }, [video, castVideo, castUI, subtitle, tap, tapFx, spinner, top, center, bottom, skipBtn, nextCard, zapBanner, tapPlay, panel, errorBox, stillBox]);
-    var screen = { el: root, item: function () { return item; } };
+    var screen = { el: root, item: function () { return item; },
+      // build 208: speelt hier nu echt een stream (of staat hij op pauze)? Voor de melding "Alle streams bezet" en de limiet van de provider
+      playing: function () { return !closed && !limited && !!engine && !!engine.started && !engine.stopped; } };
 
     function isLive() { return item.type === 'live'; }
     function isCatchup() { return item.type === 'catchup'; }
@@ -1483,15 +1485,23 @@
           var d = PD.explain(rep);
           B.log('diagnose', PD.text(rep));
           // provider vol en de server weigert (401/403/458/509/429) of de stream start niet: melding van de provider
-          if (res[1] && (!d || d.conn || d.server === 401 || d.server === 403)) { showError(providerError(res[1]), rep); return; }
+          if (res[1] && (!d || d.conn || d.server === 401 || d.server === 403)) { busyFail(res[1], rep); return; }
           showError(d || e, rep);
         });
         return;
       }
       provider.then(function (m) {
         if (closed || g2 !== startGen) return;
-        showError(m ? providerError(m) : e, rep);
+        if (m) busyFail(m, rep); else showError(e, rep);
       });
+    }
+    /**
+     * Build 208: de stream startte niet omdat de provider vol zit. De fout blijft staan; daarnaast zoekt Bingr dezelfde
+     * titel op een andere server (b208.recover). Er speelt hier niets meer (deze speler is net mislukt).
+     */
+    function busyFail(m, rep) {
+      showError(providerError(m), rep);
+      if (B.b208 && B.b208.recover) B.b208.recover(item, ctx, isrc());
     }
     /** Fout "limiet van je IPTV-provider bereikt" (specifiek: geen algemene tekst eronder). */
     function providerError(m) { var pe = new Error(m); pe.specific = true; pe.conn = true; pe.tip = B.providers.providerLimit.tip(); return pe; }

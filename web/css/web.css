@@ -1806,3 +1806,9 @@ mark.b176-hit { background: color-mix(in srgb, var(--accent, #E50914) 45%, trans
 .dt-trk-ext { margin-top: 6px; font-size: 14px; font-weight: 600; color: #fff; }
 .dt-trk-sub { margin-top: 4px; font-size: 13px; color: #9a9a9a; }
 .dt-trk-src { margin-top: 6px; font-size: 11px; color: #7d7d7d; }
+/* build 208: melding "Alle streams bezet" (lijst met geprobeerde servers) */
+.b208-list { margin: 10px 0 14px; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.b208-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; background: #ffffff10; font-size: 15px; }
+.b208-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.b208-state { flex: none; font-size: 13px; color: #ff9f6b; }
+.b208-row.unavailable .b208-state { color: #9a9a9a; }

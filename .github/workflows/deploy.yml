@@ -75,6 +75,8 @@ jobs:
           node tools/test/build200_plan_test.js
           # build 201: toegangscontrole faalt dicht (TTL gratis/proef 7 dagen, betaald 30, einddatum, stream_start; build201_test)
           node tools/test/build201_test.js
+          # build 208: bezette stream = automatisch een andere server, lopende stream blijft spelen (build208_test)
+          node tools/test/build208_test.js
           # build 199: nieuwe-aflevering-tegel speelt de aflevering af (route, zoeken; build199_test)
           node tools/test/build199_test.js
           # build 198: afbeelding bij het programma van nu in de tv-gids via TMDB (opschonen, treffer, cache, wachtrij; build198_test)
