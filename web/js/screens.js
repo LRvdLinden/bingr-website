@@ -1897,6 +1897,7 @@
     }
     function chooseSeason(sn) {
       season = sn;
+      if (pg._trk206) setTimeout(function () { if (alive && pg._trk206) try { pg._trk206(); } catch (e) { /* alleen verrijking */ } }, 0);
       var inSeason = episodes.filter(function (e) { return e.season === season; });
       if (inSeason.indexOf(currentEp) < 0) {
         var withP = inSeason.filter(function (e) { return D.progress(e.id); })[0];
@@ -1998,6 +1999,7 @@
         if (!(B.player && B.player.current)) setTimeout(function () { if (alive) D.refreshSeriesWatched(x, episodes, B.trakt.airedFor(x)); }, 1500);
         currentEp = pickCurrent();
         season = currentEp ? currentEp.season : seasons()[0];
+        if (pg._trk206) try { pg._trk206(); } catch (e) { /* alleen verrijking */ }
         drawSeasons();
         drawEpisodes(); drawTabs();
         drawButtons();
@@ -2030,7 +2032,30 @@
       // build 179: meer beoordelingen (#9) en duim omhoog/omlaag (#11)
       var b179 = B.b179ui, ratingsSlot = h('div.dt-ratings-slot'), tmdbNow = B.int(x.tmdb || x.tmdbID) || null;
       var thumbsEl = b179 ? b179.thumbButtons(function () { return B.b179.thumbKey(type, tmdbNow, (other || Lib.source || {}).id || '', x.id); }) : null;
+      // build 206: beoordelingen van Trakt (publiek, zonder Trakt-account); zonder gegevens blijft het blok weg
+      var trkSlot = h('div.dt-trk-slot'), trkSeq = 0, trkShown = [];
+      function drawTraktR() {
+        var P = B.p173, T = B.trakt, UI6 = B.b206ui;
+        if (!P || !T || !T.ratings || !UI6) return;
+        var cur = x, seq = ++trkSeq;
+        var imdb = (B.wk && B.wk.imdbOf(x)) || T.imdbFor(x, isShow);
+        if (!imdb) return;
+        var kind = isShow ? 'show' : 'movie', sn = isShow && season != null ? season : null, ep = isShow && currentEp ? currentEp : null;
+        var jobs = [T.ratings(P.traktRatingsPath(kind, imdb)),
+          sn != null ? T.ratings(P.traktRatingsPath('show', imdb, sn)) : Promise.resolve(null),
+          ep ? T.ratings(P.traktRatingsPath('show', imdb, ep.season, ep.number)) : Promise.resolve(null)];
+        Promise.all(jobs.map(function (j) { return Promise.resolve(j).catch(function () { return null; }); })).then(function (r) {
+          if (!alive || x !== cur || seq !== trkSeq) return;
+          U.clear(trkSlot);
+          var el6 = UI6.block(r[0], trkShown,
+            r[1] && r[1].trakt ? { label: L('Season %d', sn), entry: r[1].trakt } : null,
+            r[2] && r[2].trakt ? { label: L('Episode') + ' ' + ep.season + 'x' + ep.number, entry: r[2].trakt } : null);
+          if (el6) trkSlot.appendChild(el6);
+        }, B.noop);
+      }
+      pg._trk206 = drawTraktR;
       function drawRatings(id) {
+        try { drawTraktR(); } catch (e) { /* Trakt is alleen verrijking */ }
         if (!b179 || !id) return;
         var curX = x;
         b179.ratings(type, id).then(function (list) {
@@ -2038,6 +2063,8 @@
           U.clear(ratingsSlot);
           var line = b179.ratingsLine(list);
           if (line) ratingsSlot.appendChild(line);
+          trkShown = (list || []).map(function (r) { return r && r.source; }).filter(Boolean);
+          try { drawTraktR(); } catch (e) { /* Trakt is alleen verrijking */ }
         }, B.noop);
       }
       pg._b179 = function (id) { if (id && id !== tmdbNow) { tmdbNow = id; if (thumbsEl) thumbsEl.redraw(); } drawRatings(id || tmdbNow); };
@@ -2048,7 +2075,7 @@
       el.appendChild(h('div.dt-bg', [U.img(x.poster, 'hero-img')]));
       el.appendChild(h('div.dt-shade'));
       el.appendChild(h('div.dt-top', [back, h('div.dt-poster', [U.img(x.poster, 'poster', x.title)]),
-        h('div.dt-info', [h('div.hero-kind', isShow ? L('SERIES') : L('FILM')), h('h1.dt-title', B.showName(x.title)), meta, shareEl, ratingsSlot, langEl, plot, creditsSlot, buttons, thumbsEl])]));
+        h('div.dt-info', [h('div.hero-kind', isShow ? L('SERIES') : L('FILM')), h('h1.dt-title', B.showName(x.title)), meta, shareEl, ratingsSlot, trkSlot, langEl, plot, creditsSlot, buttons, thumbsEl])]));
       if (tmdbNow) drawRatings(tmdbNow);
       // build 191: tabbladen Afleveringen / Meer zoals dit / Trailers (alleen met inhoud)
       tabBar = h('div.dt-tabs', { role: 'tablist' });

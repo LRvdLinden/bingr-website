@@ -88,6 +88,57 @@ eq(P.traktClassify(401), 'reauth'); eq(P.traktClassify(403), 'reauth'); eq(P.tra
 eq(P.traktClassify(429), 'transient'); eq(P.traktClassify(503), 'transient'); eq(P.traktClassify(null), 'transient');
 eq(P.traktRefreshFailure([400, 401]), 'reauth', 'refresh-token geweigerd');
 eq(P.traktRefreshFailure([400, null]), 'transient', 'netwerkfout = later opnieuw');
+eq(P.traktInvalidGrant(400, { error: 'invalid_grant', error_description: 'session not found' }), true, 'invalid_grant (object)');
+eq(P.traktInvalidGrant(400, '{"error":"invalid_grant"}'), true, 'invalid_grant (tekst)');
+eq(P.traktInvalidGrant(400, { error: 'invalid_request' }), false); eq(P.traktInvalidGrant(401, 'invalid_grant'), false); eq(P.traktInvalidGrant(400, null), false);
+eq(P.traktRefreshReauth([400, null], [{ error: 'invalid_grant' }, null]), true, 'invalid_grant telt, ook bij een netwerkfout erbij');
+eq(P.traktRefreshReauth([400, 401], [null, null]), true); eq(P.traktRefreshReauth([null, null], [null, null]), false);
+eq(P.traktRefreshReauth([400, 503], [null, null]), false); eq(P.traktRefreshReauth([], []), false);
+eq(P.traktOAuthFallback(null), true); eq(P.traktOAuthFallback(0), true); eq(P.traktOAuthFallback(502), true);
+eq(P.traktOAuthFallback(400), false); eq(P.traktOAuthFallback(401), false); eq(P.traktOAuthFallback(200), false);
+eq(P.TRAKT_OAUTH_HOSTS, ['https://auth.trakt.tv', 'https://api.trakt.tv'], 'auth eerst');
+eq(P.traktScrobbleIgnorable('stop', 422, 0.4), true); eq(P.traktScrobbleIgnorable('stop', 422, 5), false);
+eq(P.traktScrobbleIgnorable('start', 422, 0), false); eq(P.traktScrobbleIgnorable('stop', 500, 0), false);
+var sentP = {}, kP = P.traktPlayKeys('tt1', [{ season: 1, number: 2 }, { season: 1, number: 2 }, { season: 1, number: 3 }], 'T1');
+eq(kP.length, 2, 'dubbele aflevering weg'); eq(P.traktAlreadySent(sentP, kP), false); eq(P.traktAlreadySent(sentP, kP), true, 'zelfde play nog eens');
+eq(P.traktAlreadySent(sentP, P.traktPlayKeys('tt1', [{ season: 1, number: 2 }], 'T2')), false, 'ander tijdstip');
+eq(P.traktAlreadySent(sentP, P.traktPlayKeys('tt9', null, 'T1')), false); eq(P.traktAlreadySent(sentP, P.traktPlayKeys('tt9', null, 'T1')), true, 'film nog eens');
+eq(P.traktAlreadySent({}, []), false);
+eq(P.traktActivitySignature({ all: 'X', movies: { watched_at: 'm1', paused_at: 'mp' }, episodes: { watched_at: 'e1' }, watchlist: { updated_at: 'w1' } }), 'm1|e1|mp||w1', 'activiteit per onderdeel');
+eq(P.traktActivitySignature({ all: 'Y', movies: { watched_at: 'm1', paused_at: 'mp' }, episodes: { watched_at: 'e1' }, watchlist: { updated_at: 'w1' } }), 'm1|e1|mp||w1', 'alleen `all` verandert: zelfde');
+eq(P.traktActivitySignature({ all: 'X' }), 'X', 'terugval op all'); eq(P.traktActivitySignature(null), null);
+eq(P.watchedWith(true, false, false), true, 'lokaal gezien zonder Trakt'); eq(P.watchedWith(false, true, true), true); eq(P.watchedWith(false, false, true), false);
+eq(P.resumeFraction(0.4, 0.9), 0.4); eq(P.resumeFraction(null, 0.9), 0.9); eq(P.resumeFraction(null, null), 0);
+// build 206: beoordelingen van Trakt
+var real = P.traktRatingsParse({ trakt: { rating: 8.48202, votes: 751, distribution: { 1: 1, 10: 302 } }, tmdb: { rating: 7.644, votes: 73, link: 'https://www.themoviedb.org/tv/292741' },
+  imdb: { rating: 7.4, votes: 5958, link: 'https://www.imdb.com/title/tt0' }, metascore: { link: 'x', rating: 70 },
+  rotten_tomatoes: { link: 'x', rating: 84, state: 'fresh', user_rating: 60, user_state: 'upright' }, mal: { rating: null, votes: 0, link: null } });
+eq(real.trakt.text, '8.5', 'echt: trakt'); eq(real.trakt.votes, 751);
+eq(real.others.map(function (e) { return e.source + ' ' + e.text; }), ['TMDB 7.6', 'IMDb 7.4', 'Metascore 70', 'Rotten Tomatoes 84%'], 'echt: bronnen, mal null verborgen');
+eq(real.others[3].audience, '60%', 'echt: RT publiek'); eq(real.others[0].votes, 73); eq(real.others[2].votes, null);
+eq(P.traktRatingsParse({ rotten_tomatoes: { rating: null, user_rating: 55 } }).others[0].audience, '55%');
+var rt = P.traktRatingsParse({ ratings: { trakt: { rating: 8.4567, votes: 12345, distribution: { 1: 10, 2: 0, 3: 5, 4: 0, 5: 0, 6: 0, 7: 20, 8: 40, 9: 80, 10: 100 } }, tmdb: { rating: 8.1 }, imdb: { rating: 8.2, votes: 5 },
+  metascore: { rating: 75 }, rotten_tomatoes: { rating: 91, type: 'critic' }, myanimelist: null } });
+eq(rt.trakt.text, '8.5'); eq(rt.trakt.votes, 12345); eq(rt.trakt.distribution.length, 10);
+eq(rt.others.map(function (e) { return e.source + ' ' + e.text; }), ['TMDB 8.1', 'IMDb 8.2', 'Metascore 75', 'Rotten Tomatoes 91%'], 'bronnen, null verborgen');
+eq(P.traktRatingsParse({ myanimelist: { rating: 7.9 } }).others.map(function (e) { return e.source + ' ' + e.text; }), ['MyAnimeList 7.9'], 'MyAnimeList alleen als aanwezig');
+eq(P.traktRatingsParse({ rating: 8, votes: 50, distribution: { 1: 1, 10: 3 } }).trakt.text, '8.0', 'klassiek');
+eq(P.traktRatingsParse({ external: { tmdb: 7.7 } }).others[0].text, '7.7');
+eq(P.traktRatingsParse(null), null); eq(P.traktRatingsParse({}), null); eq(P.traktRatingsParse('x'), null); eq(P.traktRatingsParse([1]), null);
+eq(P.traktRatingsParse({ rating: 0, votes: 0, imdb: 0, tmdb: null }), null, 'alles 0/null');
+eq(P.traktRatingsParse({ imdb: 81, metascore: 250 }), null, 'buiten bereik');
+eq(P.traktRatingsPath('movie', 'tt1'), '/movies/tt1/ratings'); eq(P.traktRatingsPath('show', 'tt1'), '/shows/tt1/ratings');
+eq(P.traktRatingsPath('show', 'tt1', 2), '/shows/tt1/seasons/2/ratings'); eq(P.traktRatingsPath('show', 'tt1', 2, 5), '/shows/tt1/seasons/2/episodes/5/ratings');
+eq(P.traktRatingsPath('movie', null), null); eq(P.traktRatingsPath('movie', 'tt1/../x'), null);
+eq(P.traktRatingsFresh(0, true, 11 * 3600000), true); eq(P.traktRatingsFresh(0, true, 12 * 3600000), false);
+eq(P.traktRatingsFresh(0, false, 1800000), true); eq(P.traktRatingsFresh(0, false, 7200000), false);
+eq(P.traktRatingsAllow(new Array(449).fill(1000), 2000), true); eq(P.traktRatingsAllow(new Array(450).fill(1000), 2000), false); eq(P.traktRatingsAllow(new Array(450).fill(1000), 400000), true);
+eq(P.traktRatingsWait(120), 120000); eq(P.traktRatingsWait(null), 60000); eq(P.traktRatingsWait(999999), 3600000);
+eq(P.traktRatingBars([10, 0, 5, 0, 0, 0, 20, 40, 80, 100])[9], 1); eq(P.traktRatingBars(null), []); eq(P.traktRatingBars([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), []);
+eq(P.traktVotesText(999), '999'); eq(P.traktVotesText(1234), '1.2K'); eq(P.traktVotesText(25000), '25K'); eq(P.traktVotesText(1500000), '1.5M');
+eq(P.traktRatingsDropShown(rt.others, ['imdb', 'tomatoes', 'metacritic', 'tmdb']), [], 'niet dubbel met MDBList');
+eq(P.traktRatingsDropShown(rt.others, ['tomatoesaudience']).length, 4, 'publiek is iets anders');
+eq(P.traktRatingsDropShown(rt.others, ['imdb']).map(function (e) { return e.source; }), ['TMDB', 'Metascore', 'Rotten Tomatoes']);
 eq(P.traktRefreshFailure([500]), 'transient'); eq(P.traktRefreshFailure([]), 'transient');
 eq(P.traktShowWarning(null, now - 48 * H, now), false);
 eq(P.traktShowWarning('reauth', null, now), true); eq(P.traktShowWarning('locked', null, now), true);

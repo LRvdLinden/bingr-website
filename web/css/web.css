@@ -1794,3 +1794,15 @@ mark.b176-hit { background: color-mix(in srgb, var(--accent, #E50914) 45%, trans
   .dt-sp-back { display: block; position: fixed; inset: 0; z-index: 29; background: #0009; }
   .dt-sp-menu { position: fixed; z-index: 30; left: 0; right: 0; top: auto; bottom: 0; max-height: 70vh; border-radius: 18px 18px 0 0; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }
 }
+
+/* build 206: beoordelingen van Trakt op het detailscherm */
+.dt-trk { margin: 10px 0 4px; color: #d6d6d6; max-width: 520px; }
+.dt-trk-title { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: #9a9a9a; }
+.dt-trk-row { display: flex; align-items: flex-end; gap: 16px; }
+.dt-trk-score { font-size: 32px; font-weight: 700; color: #fff; line-height: 1.1; }
+.dt-trk-votes { font-size: 12px; color: #9a9a9a; }
+.dt-trk-bars { display: flex; align-items: flex-end; gap: 2px; height: 40px; width: 150px; }
+.dt-trk-bar { flex: 1 1 0; background: #9a9a9a; border-radius: 2px; min-height: 2px; }
+.dt-trk-ext { margin-top: 6px; font-size: 14px; font-weight: 600; color: #fff; }
+.dt-trk-sub { margin-top: 4px; font-size: 13px; color: #9a9a9a; }
+.dt-trk-src { margin-top: 6px; font-size: 11px; color: #7d7d7d; }

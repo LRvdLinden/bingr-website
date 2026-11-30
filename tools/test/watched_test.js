@@ -238,8 +238,53 @@ console.log('account: schrijven, lezen ±1, uitvinken, serie gezien, migratie, g
   http = (url) => /\/oauth\/token$/.test(url) ? { status: 400, json: { error: 'invalid_grant' } } : { status: 401, json: null };
   await T.refresh(true);
   assert.ok(T.warning() && T.warning().reauth, 'opnieuw inloggen nodig');
-  assert.strictEqual(T.warning().text, 'Sign in to Trakt again');
+  assert.strictEqual(T.warning().text, 'Link with Trakt again');
+  // build 206: OAuth naar auth.trakt.tv; invalid_grant wordt niet bij api.trakt.tv herhaald (2 pogingen = 2 redirect-URI's)
+  const oauthHosts = () => calls.filter((c) => /\/oauth\/token$/.test(c.url)).map((c) => c.url.replace(/\/oauth\/token$/, ''));
+  calls.length = 0; B.store.del('trakt.health'); setTokens(-60000); load('connections.js'); T = B.trakt;
+  http = (url) => /\/oauth\/token$/.test(url) ? { status: 400, json: { error: 'invalid_grant', error_description: 'session not found' } } : { status: 401, json: null };
+  await T.refresh(true);
+  assert.ok(oauthHosts().length >= 1 && oauthHosts().every((h) => h === 'https://auth.trakt.tv'), 'invalid_grant: alleen auth.trakt.tv');
+  assert.ok(T.warning() && T.warning().reauth, 'invalid_grant: opnieuw koppelen');
+  // 5xx of netwerkfout bij auth.trakt.tv: terugval op api.trakt.tv
+  calls.length = 0; B.store.del('trakt.health'); setTokens(-60000); load('connections.js'); T = B.trakt;
+  http = (url) => /auth\.trakt\.tv\/oauth\/token$/.test(url) ? { status: 503, json: null }
+    : /oauth\/token$/.test(url) ? { status: 200, json: { access_token: 'A7', refresh_token: 'R7', expires_in: 7776000, created_at: Math.floor(Date.now() / 1000) } } : { status: 200, json: {} };
+  await T._get('/x');
+  assert.deepStrictEqual(oauthHosts().slice(0, 2), ['https://auth.trakt.tv', 'https://api.trakt.tv'], '5xx: terugval op api.trakt.tv');
+  assert.strictEqual(B.connections.trakt().accessToken, 'A7', 'verversen via de terugval gelukt');
+  calls.length = 0; setTokens(-60000); load('connections.js'); T = B.trakt;
+  http = (url) => /auth\.trakt\.tv\//.test(url) ? Promise.reject(new Error('cors')) : /oauth\/token$/.test(url) ? { status: 200, json: { access_token: 'A8', refresh_token: 'R8', expires_in: 7776000, created_at: Math.floor(Date.now() / 1000) } } : { status: 200, json: {} };
+  await T._get('/x');
+  assert.strictEqual(B.connections.trakt().accessToken, 'A8', 'netwerkfout: terugval op api.trakt.tv');
+  // een oude opgeslagen host (api.trakt.tv) wint niet meer
+  B.store.set('trakt.oauthHost', 'https://api.trakt.tv'); calls.length = 0; setTokens(-60000); load('connections.js'); T = B.trakt;
+  http = (url) => /oauth\/token$/.test(url) ? { status: 200, json: { access_token: 'A9', refresh_token: 'R9', expires_in: 7776000, created_at: Math.floor(Date.now() / 1000) } } : { status: 200, json: {} };
+  await T._get('/x');
+  assert.strictEqual(oauthHosts()[0], 'https://auth.trakt.tv', 'opgeslagen oude host wint niet');
+  http = (url) => /oauth\/token$/.test(url) ? { status: 400, json: { error: 'invalid_grant' } } : { status: 401, json: null };
+  setTokens(-60000); load('connections.js'); T = B.trakt; B.store.del('trakt.health');
+  await T.refresh(true);
   assert.ok(B.connections.trakt(), 'koppeling blijft (opnieuw inloggen vervangt hem)');
+  // build 206: lokaal gezien en hervatpunt blijven bestaan na invalid_grant, na uitloggen en zonder Trakt-token
+  D.setMovieWatched(dune, true);
+  D.setProgress('xv-resume', { id: 'xv-resume', fraction: 0.42 });
+  const localOK = (msg) => {
+    assert.ok(D.movieWatched(dune), 'lokaal gezien blijft: ' + msg);
+    assert.ok(B.p173.watchedWith(D.movieWatched(dune), T.isLoggedIn(), false), 'S.movieWatched blijft waar: ' + msg);
+    assert.strictEqual(D.progress('xv-resume').fraction, 0.42, 'hervatpunt blijft: ' + msg);
+  };
+  localOK('na invalid_grant');
+  B.store.del('trakt.health'); setTokens(-60000); load('connections.js'); T = B.trakt; B.store.del('trakt.health');
+  http = (url) => /oauth\/token$/.test(url) ? { status: 400, json: { error: 'invalid_grant', error_description: 'session not found' } } : { status: 401, json: null };
+  await T.refresh(true); await T._get('/sync/last_activities').catch(() => {});
+  localOK('na herhaald invalid_grant en 401');
+  await T.logout();
+  assert.ok(!B.connections.trakt(), 'uitgelogd bij Trakt');
+  localOK('na uitloggen bij Trakt');
+  assert.ok(!T.isLoggedIn()); await T.refresh(true); await T.queue.flush();
+  localOK('zonder Trakt-token (sync en wachtrij doen niets)');
+  setTokens(D90); load('connections.js'); T = B.trakt; B.store.del('trakt.health');
   // tijdelijke fouten (5xx, netwerk): geen waarschuwing, pas na 24 uur
   B.store.del('trakt.health'); setTokens(D90); load('connections.js'); T = B.trakt;
   http = () => ({ status: 503, json: null });
