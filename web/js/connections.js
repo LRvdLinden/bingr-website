@@ -124,7 +124,8 @@
   // MARK: Trakt
 
   var BASE = 'https://api.trakt.tv';
-  var OAUTH_HOSTS = ['https://api.trakt.tv', 'https://auth.trakt.tv'];
+  // build 206: OAuth (koppelcode, token, verversen, intrekken) naar auth.trakt.tv; api.trakt.tv alleen als terugval
+  var OAUTH_HOSTS = ['https://auth.trakt.tv', 'https://api.trakt.tv'];
   var REDIRECTS = ['https://github.com/LRvdLinden/iptv-ios-appletv', 'urn:ietf:wg:oauth:2.0:oob'];
   var Trakt = B.trakt = {};
   var WK = B.wk;
@@ -213,9 +214,24 @@
     if (sec) o.client_secret = sec;
     return o;
   }
-  var oauthBase = B.store.get('trakt.oauthHost', BASE) || BASE;
-  function oauthPost(path, body, host) {
-    return B.http((host || oauthBase) + path, { method: 'POST', headers: apiHeaders(null), body: body, timeout: 20000 });
+  // build 206: een in een eerdere build bewaarde host (api.trakt.tv) wint niet meer
+  B.store.del('trakt.oauthHost');
+  /**
+   * OAuth-aanvraag naar auth.trakt.tv. Alleen bij een netwerkfout of een 5xx valt hij terug op api.trakt.tv; een echt
+   * antwoord (ook 400 invalid_grant) wordt niet bij de andere host herhaald.
+   */
+  function oauthPost(path, body) {
+    var i = 0, last = null, lastErr = null;
+    function next() {
+      if (i >= OAUTH_HOSTS.length) return last ? Promise.resolve(last) : Promise.reject(lastErr || new Error('Trakt'));
+      var host = OAUTH_HOSTS[i++];
+      return B.http(host + path, { method: 'POST', headers: apiHeaders(null), body: body, timeout: 20000 }).then(function (r) {
+        if (!P.traktOAuthFallback(r && r.status)) return r;
+        last = r; lastErr = null;
+        return next();
+      }, function (e) { lastErr = e; return next(); });
+    }
+    return next();
   }
   function parseTokens(j) {
     if (!j || !j.access_token || !j.refresh_token) return null;
@@ -236,26 +252,17 @@
   Trakt.startLogin = function () {
     verifier = randomVerifier();
     var body = { client_id: Trakt.clientID(), code_challenge: b64url(sha256(verifier)), code_challenge_method: 'S256' };
-    var i = 0, lastErr = null;
-    function next() {
-      if (i >= OAUTH_HOSTS.length) throw lastErr || new Error(L('Something went wrong. Please try again.'));
-      var host = OAUTH_HOSTS[i++];
-      return oauthPost('/oauth/device/code', body, host).then(function (r) {
-        var j = r.json || {};
-        if (r.status >= 200 && r.status < 300 && j.device_code && j.user_code) {
-          oauthBase = host; B.store.set('trakt.oauthHost', host);
-          return { deviceCode: j.device_code, userCode: j.user_code, url: j.verification_url || 'https://trakt.tv/activate',
-            expiresIn: B.int(j.expires_in) || 600, interval: Math.max(5, B.int(j.interval) || 5) };
-        }
-        lastErr = new Error('Trakt (' + r.status + ')');
-        return next();
-      }, function (e) {
-        // een netwerk-/CORS-fout in de browser: Trakt staat (nog) niet open voor bingr.online
-        lastErr = e && e.cors ? new Error(L('Trakt can’t be reached from the browser right now. Try again later, or sign in to Trakt in the Bingr app.')) : e;
-        return next();
-      });
-    }
-    return next();
+    return oauthPost('/oauth/device/code', body).then(function (r) {
+      var j = r.json || {};
+      if (r.status >= 200 && r.status < 300 && j.device_code && j.user_code) {
+        return { deviceCode: j.device_code, userCode: j.user_code, url: j.verification_url || 'https://trakt.tv/activate',
+          expiresIn: B.int(j.expires_in) || 600, interval: Math.max(5, B.int(j.interval) || 5) };
+      }
+      throw new Error('Trakt (' + r.status + ')');
+    }, function (e) {
+      // een netwerk-/CORS-fout in de browser: Trakt staat (nog) niet open voor bingr.online
+      throw e && e.cors ? new Error(L('Trakt can’t be reached from the browser right now. Try again later, or sign in to Trakt in the Bingr app.')) : e;
+    });
   };
   /** Pollen tot de code bevestigd is; daarna tokens in `connections` en meteen uploaden. cancel() via het object. */
   Trakt.finishLogin = function (code) {
@@ -325,13 +332,15 @@
       if (lastFail && lastFail.rt === cur.refreshToken && Date.now() - lastFail.at < 300000) return cur.accessToken;
       var i = 0;
       // build 173: status per poging (null = netwerkfout): "opnieuw inloggen" alleen als Trakt het refresh-token echt weigert
-      var statuses = [];
+      var statuses = [], bodies = [];
       function next() {
         if (i >= REDIRECTS.length) return failed();
         var red = REDIRECTS[i++];
         Trakt.refreshCount++;
         return oauthPost('/oauth/token', oauthBody({ refresh_token: cur.refreshToken, redirect_uri: red, grant_type: 'refresh_token' })).then(function (r) {
           statuses.push(r.status || null);
+          // build 206: de body van een mislukte aanvraag bewaren (invalid_grant = opnieuw koppelen)
+          bodies.push(r.status === 200 ? null : (r.json || r.text || null));
           var n = r.status === 200 ? parseTokens(r.json) : null;
           if (n) {
             n.username = cur.username || null;
@@ -340,7 +349,7 @@
           }
           if (r.status === 400 || r.status === 401) return next();
           return failed();
-        }, function () { statuses.push(null); return failed(); });
+        }, function () { statuses.push(null); bodies.push(null); return failed(); });
       }
       function failed() {
         // nooit `trakt: null` (dat doet alleen een bewuste uitlog): opnieuw lezen, een nieuwer token overnemen
@@ -349,7 +358,7 @@
           if (n) return n.accessToken;
           Trakt.lastError = 'token_refresh_failed'; lastFail = { at: Date.now(), rt: cur.refreshToken };
           // build 173: geweigerd refresh-token en het access-token is verlopen: blijvend (opnieuw inloggen)
-          if (P.traktRefreshFailure(statuses) === P.TRAKT_REAUTH && at(cur.expiresAt) <= Date.now()) noteFailure(P.TRAKT_REAUTH);
+          if (P.traktRefreshReauth(statuses, bodies) && at(cur.expiresAt) <= Date.now()) noteFailure(P.TRAKT_REAUTH);
           return cur.accessToken;
         });
       }
@@ -381,7 +390,7 @@
     if (!Trakt.isLoggedIn() || !health || !P.traktShowWarning(health.kind, health.since, Date.now())) return null;
     var k = health.kind;
     return { kind: k, reauth: k === P.TRAKT_REAUTH,
-      text: k === P.TRAKT_REAUTH ? L('Sign in to Trakt again') : k === P.TRAKT_LOCKED ? L('Your Trakt account is locked. Check trakt.tv.') : L('Trakt: could not connect') };
+      text: k === P.TRAKT_REAUTH ? L('Reconnect with Trakt') : k === P.TRAKT_LOCKED ? L('Your Trakt account is locked. Check trakt.tv.') : L('Trakt: could not connect') };
   };
   /** "Nu synchroniseren": eerst de wachtrij versturen, dan alles ophalen. */
   Trakt.syncNow = function () {
@@ -419,7 +428,7 @@
     });
   }
   function traktError(status, kind) {
-    var e = new Error(kind === P.TRAKT_REAUTH ? L('Sign in to Trakt again') : kind === P.TRAKT_LOCKED ? L('Your Trakt account is locked. Check trakt.tv.') : 'Trakt ' + status);
+    var e = new Error(kind === P.TRAKT_REAUTH ? L('Reconnect with Trakt') : kind === P.TRAKT_LOCKED ? L('Your Trakt account is locked. Check trakt.tv.') : 'Trakt ' + status);
     e.status = status; e.kind = kind;
     return e;
   }
@@ -709,11 +718,15 @@
     if (!nf || typeof nf !== 'object') return false;
     return ['movies', 'shows', 'seasons', 'episodes', 'people'].some(function (k) { return Array.isArray(nf[k]) && nf[k].length > 0; });
   }
+  // build 206: plays die in deze ronde al naar Trakt gingen (titel/aflevering + watched_at): niet nog een keer
+  var roundSent = {};
   function sendEntry(e) {
     return resolveIds(e.item, e.kind !== 'movie').then(function (ids) {
       if (!ids) { noteNotFound(e); return 'drop'; }
       e.item.tmdb = e.item.tmdb || (ids.tmdb != null ? String(ids.tmdb) : null);
       e.item.imdb = e.item.imdb || ids.imdb || null;
+      if (e.op === 'add' && P.traktAlreadySent(roundSent, P.traktPlayKeys(ids.imdb || (ids.tmdb != null ? String(ids.tmdb) : null) ||
+        WK.norm(e.item.title) + '|' + (e.item.year || 0), e.kind === 'movie' ? null : e.eps, B.iso(e.at || 0)))) return 'drop';
       return post(e.op === 'add' ? '/sync/history' : '/sync/history/remove', historyBody(e, ids)).then(function (r) {
         if (r.status === 429) { backoff(e, retryAfter(r) || 60000); return 'retry'; }
         if (r.status === 401 || r.status === 403 || r.status >= 500 || r.status === 0) { backoff(e); return 'retry'; }
@@ -729,6 +742,7 @@
     if (!Trakt.isLoggedIn() || !qList.length) return Promise.resolve(0);
     var playing = !!(B.player && B.player.current) || pendingStops > 0;
     var sent = 0, any = false;
+    roundSent = {};
     qBusy = (function next() {
       var now = Date.now();
       var e = qList.filter(function (x) { return (x.next || 0) <= now && !(x.hold && playing); })[0];
@@ -779,6 +793,8 @@
       else body.movie = { ids: ids };
       return post('/scrobble/' + action, body).then(function (r) {
         if (r.status === 409) return 'ok'; // al gescrobbled (zelfde item, net nog)
+        // build 206: een stop onder 1% geeft 422: bewust overgeslagen, geen fout
+        if (P.traktScrobbleIgnorable(action, r.status, pct)) return 'skipped';
         if (r.status < 200 || r.status >= 300) return 'failed';
         var counted = stop && pct >= 80 && r.json && r.json.action === 'scrobble';
         if (counted || (stop && pct >= 80 && !r.json)) {

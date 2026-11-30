@@ -174,6 +174,40 @@
     for (var i = 0; i < statuses.length; i++) if ([400, 401, 403].indexOf(statuses[i]) < 0) return P.TRAKT_TRANSIENT;
     return P.TRAKT_REAUTH;
   };
+  /** Build 206: 400 met `invalid_grant` (bijv. "session not found": tokens van vóór de Trakt-migratie). body = object of tekst. */
+  P.traktInvalidGrant = function (status, body) {
+    if (status !== 400 || body == null) return false;
+    var s = typeof body === 'string' ? body : (body.error != null ? String(body.error) : JSON.stringify(body));
+    return /invalid_grant/i.test(s);
+  };
+  /**
+   * Build 206: opnieuw koppelen met Trakt na een mislukte verversing: `invalid_grant` bij een poging, of elke poging een
+   * definitieve weigering (400/401/403). Alleen netwerkfouten en 5xx: later opnieuw proberen.
+   */
+  P.traktRefreshReauth = function (statuses, bodies) {
+    for (var i = 0; i < (statuses || []).length; i++) if (P.traktInvalidGrant(statuses[i], bodies && bodies[i])) return true;
+    return P.traktRefreshFailure(statuses) === P.TRAKT_REAUTH;
+  };
+  /** Build 206: terugvallen op de andere OAuth-host? Alleen bij een netwerkfout (status null/0) of een 5xx. */
+  P.traktOAuthFallback = function (status) { return status == null || status === 0 || (status >= 500 && status <= 599); };
+  P.TRAKT_OAUTH_HOSTS = ['https://auth.trakt.tv', 'https://api.trakt.tv'];
+  /** Build 206: scrobble-stop onder 1% geeft 422 (te weinig voortgang): bewust overgeslagen, geen fout. progress in procenten. */
+  P.traktScrobbleIgnorable = function (action, status, progress) { return action === 'stop' && status === 422 && progress < 1; };
+  /** Build 206: sleutels van de plays in één geschiedenis-aanvraag (titel-id, seizoen-aflevering of film, watched_at). */
+  P.traktPlayKeys = function (idKey, eps, at) {
+    if (!eps || !eps.length) return [idKey + '|m|' + at];
+    var seen = {}, out = [];
+    eps.forEach(function (x) { var k = idKey + '|' + x.season + '-' + x.number + '|' + at; if (!seen[k]) { seen[k] = 1; out.push(k); } });
+    return out;
+  };
+  /** Build 206: alles al verstuurd in [sent] (object)? Dan overslaan; anders de sleutels onthouden. */
+  P.traktAlreadySent = function (sent, keys) {
+    var all = keys.length > 0;
+    keys.forEach(function (k) { if (!sent[k]) all = false; });
+    if (all) return true;
+    keys.forEach(function (k) { sent[k] = 1; });
+    return false;
+  };
   /** Rode waarschuwing alleen bij een blijvende fout, of een tijdelijke die al ≥ 24 uur aanhoudt. */
   P.traktShowWarning = function (kind, failingSince, now) {
     if (!kind) return false;

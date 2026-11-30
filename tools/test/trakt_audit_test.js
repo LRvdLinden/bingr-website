@@ -86,7 +86,13 @@ const P = B.p173;
   assert.strictEqual(T.queue.list().filter((e) => e.hold).length, 0, 'vastgehouden gezien vervalt als Trakt het telt');
   await T.scrobble('start', ep, 0.3);
   assert.strictEqual(bodies[2].body.progress, 30, 'start ongewijzigd');
+  // build 206: een stop onder 1% geeft 422: bewust overgeslagen, geen fout en geen waarschuwing
+  http = (url) => (/\/scrobble\//.test(url) ? { status: 422, json: null } : { status: 200, json: {} });
+  assert.strictEqual(await T.scrobble('stop', ep, 0.004), 'skipped', 'stop <1%: 422 overgeslagen');
+  assert.strictEqual(T.warning(), null, 'geen waarschuwing');
+  assert.strictEqual(await T.scrobble('stop', ep, 0.5), 'failed', 'stop op 50% met 422 blijft een fout');
   // een aflevering zonder nummers gaat nooit als film
+  bodies.length = 0;
   bodies.length = 0;
   assert.strictEqual(await T.scrobble('start', { type: 'episode', id: 'x', title: 'Black Doves', tmdb: 223365 }, 0.1), 'skipped');
   assert.strictEqual(bodies.length, 0, 'niets verstuurd');
