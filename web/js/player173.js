@@ -225,14 +225,18 @@
     return sum > 0 && (!Array.isArray(v) || v.length === 10) ? out : null;
   }
   function rentry(key, v) {
-    var raw, votes = null, dist = null;
+    var raw, votes = null, dist = null, audience = null;
     if (v && typeof v === 'object' && !Array.isArray(v)) {
+      // echte vorm: rotten_tomatoes {rating = criticus-%, state, user_rating = publiek-%, user_state, link}
+      if (key === 'rotten_tomatoes') { var ur = rnum(v.user_rating); if (ur != null && ur > 0 && ur <= 100) audience = Math.round(ur) + '%'; }
       var r = rnum(v.rating != null ? v.rating : v.score != null ? v.score : v.value);
       raw = r; var vo = rnum(v.votes); votes = vo != null && vo > 0 ? Math.floor(vo) : null; dist = rdist(v.distribution);
     } else raw = rnum(v);
-    if (raw == null || raw <= 0 || raw > 100 || (R_TENS[key] && raw > 10)) return null;
+    if (raw == null || raw <= 0 || raw > 100 || (R_TENS[key] && raw > 10)) {
+      return audience ? { key: key, source: P.RATING_NAMES[key], text: '-', score: 0, votes: null, distribution: null, audience: audience } : null;
+    }
     var text = R_TENS[key] ? raw.toFixed(1) : key === 'rotten_tomatoes' ? Math.round(raw) + '%' : String(Math.round(raw));
-    return { key: key, source: P.RATING_NAMES[key], text: text, score: raw, votes: votes, distribution: dist };
+    return { key: key, source: P.RATING_NAMES[key], text: text, score: raw, votes: votes, distribution: dist, audience: audience };
   }
   /** Antwoord van een ratings-endpoint (extended=all) -> {trakt, others} of null; null/0/ongeldig = weglaten, nooit een fout. */
   P.traktRatingsParse = function (j) {

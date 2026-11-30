@@ -110,6 +110,13 @@ eq(P.traktActivitySignature({ all: 'X' }), 'X', 'terugval op all'); eq(P.traktAc
 eq(P.watchedWith(true, false, false), true, 'lokaal gezien zonder Trakt'); eq(P.watchedWith(false, true, true), true); eq(P.watchedWith(false, false, true), false);
 eq(P.resumeFraction(0.4, 0.9), 0.4); eq(P.resumeFraction(null, 0.9), 0.9); eq(P.resumeFraction(null, null), 0);
 // build 206: beoordelingen van Trakt
+var real = P.traktRatingsParse({ trakt: { rating: 8.48202, votes: 751, distribution: { 1: 1, 10: 302 } }, tmdb: { rating: 7.644, votes: 73, link: 'https://www.themoviedb.org/tv/292741' },
+  imdb: { rating: 7.4, votes: 5958, link: 'https://www.imdb.com/title/tt0' }, metascore: { link: 'x', rating: 70 },
+  rotten_tomatoes: { link: 'x', rating: 84, state: 'fresh', user_rating: 60, user_state: 'upright' }, mal: { rating: null, votes: 0, link: null } });
+eq(real.trakt.text, '8.5', 'echt: trakt'); eq(real.trakt.votes, 751);
+eq(real.others.map(function (e) { return e.source + ' ' + e.text; }), ['TMDB 7.6', 'IMDb 7.4', 'Metascore 70', 'Rotten Tomatoes 84%'], 'echt: bronnen, mal null verborgen');
+eq(real.others[3].audience, '60%', 'echt: RT publiek'); eq(real.others[0].votes, 73); eq(real.others[2].votes, null);
+eq(P.traktRatingsParse({ rotten_tomatoes: { rating: null, user_rating: 55 } }).others[0].audience, '55%');
 var rt = P.traktRatingsParse({ ratings: { trakt: { rating: 8.4567, votes: 12345, distribution: { 1: 10, 2: 0, 3: 5, 4: 0, 5: 0, 6: 0, 7: 20, 8: 40, 9: 80, 10: 100 } }, tmdb: { rating: 8.1 }, imdb: { rating: 8.2, votes: 5 },
   metascore: { rating: 75 }, rotten_tomatoes: { rating: 91, type: 'critic' }, myanimelist: null } });
 eq(rt.trakt.text, '8.5'); eq(rt.trakt.votes, 12345); eq(rt.trakt.distribution.length, 10);

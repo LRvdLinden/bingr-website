@@ -29,7 +29,7 @@
       }
       kids.push(h('div.dt-trk-row', row));
     }
-    if (others.length) kids.push(h('div.dt-trk-ext', others.map(function (e) { return e.source + ' ' + e.text; }).join('  ·  ')));
+    if (others.length) kids.push(h('div.dt-trk-ext', others.map(function (e) { return e.source + ' ' + e.text + (e.audience ? ' (' + L('Audience') + ' ' + e.audience + ')' : ''); }).join('  ·  ')));
     [season, episode].forEach(function (x) {
       if (!x || !x.entry) return;
       kids.push(h('div.dt-trk-sub', x.label + ': ' + x.entry.text + (x.entry.votes ? ' (' + L('%@ votes', P.traktVotesText(x.entry.votes)) + ')' : '')));
