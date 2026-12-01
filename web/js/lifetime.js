@@ -235,18 +235,29 @@
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   };
   /**
-   * Op het inlogscherm (S.login): na cutover_at bovenaan "Koop Lifetime" (bingr.online/upgrade/?guest=1: eerst betalen,
+   * Op het inlogscherm (S.login): na cutover_at bovenaan "Kies je plan" (knop "Kies een plan") (bingr.online/upgrade/?guest=1: eerst betalen,
    * daarna het account maken) en de uitleg dat je met een bestaand account hieronder inlogt. Anders niets.
    */
+  /**
+   * Build 209: pure logica van het welkomstscherm "Kies je plan": titel, tekst en knop zonder prijs en zonder het woord
+   * Lifetime; de knop opent bingr.online/upgrade/ (gastaankoop: eerst een plan, dan het account). Getest in tools/test/build209_test.js.
+   */
+  LT.offerView = function () {
+    return {
+      title: L('Choose your plan'),
+      text: L('Choose a plan, then create your Bingr account. Already have an account? Sign in.'),
+      button: L('Choose a plan'),
+      url: GUEST_URL
+    };
+  };
   LT.loginOffer = function (shell, before) {
     LT.publicConfig().then(function (cfg) {
       if (!LT.publicAfter(cfg) || !shell || !before || before.parentNode !== shell) return;
-      var u = U(), h = u.h;
+      var u = U(), h = u.h, v = LT.offerView();
       var box = h('div.lt-offer', [
-        h('div.lt-offer-t', [u.icon('lifetime', 'lt-card-ic'), h('span', L('New to Bingr? Start with Lifetime'))]),
-        h('p.lt-offer-p', L('Buy Lifetime first, then create your account. Pay once, keep it forever.')),
-        h('div.lt-offer-b', [u.button(L('Buy Lifetime'), function () { open(GUEST_URL); }, { primary: true, icon: 'link' })]),
-        h('p.lt-offer-s.muted.small', L('Already have an account? Sign in below.'))
+        h('div.lt-offer-t', [u.icon('lifetime', 'lt-card-ic'), h('span', v.title)]),
+        h('p.lt-offer-p', v.text),
+        h('div.lt-offer-b', [u.button(v.button, function () { open(v.url); }, { primary: true, icon: 'link' })])
       ]);
       shell.insertBefore(box, before);
     });
