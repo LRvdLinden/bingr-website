@@ -1110,6 +1110,7 @@
       var el = h('div.page.catalog');
       var pg = { el: el, title: L(isMovie ? 'Movies' : 'Series') };
       var grid = null;
+      var gsel = [], gbtn = null, warm = null, offAr = null; // build 217: genrefilter
       function render() {
         if (grid && grid.destroy) grid.destroy();
         U.clear(el);
@@ -1168,13 +1169,52 @@
           head.appendChild(B.b179ui.sortButton(sid, type, group, render));
           items = B.b179ui.sortItems(items, B.b179ui.sortFor(sid, type, group));
         }
-        grid = U.grid(items, function (x) { return posterCard(x, type); }, 'posters');
-        el.appendChild(grid);
+        // build 217: genrefilter naast Sorteren (meerdere genres; een titel heeft ze allemaal)
+        var GF = B.genreFilter, CT = B.categories, sorted = items, host = h('div.cat-items');
+        var isShow = type === 'series';
+        function keysOf(x) { return CT.itemGenres(x, isShow); }
+        function visible() { return gsel.length ? GF.filter(sorted, GF.keysList(sorted, keysOf), gsel) : sorted; }
+        function drawItems() {
+          if (grid && grid.destroy) grid.destroy();
+          grid = null; U.clear(host);
+          var list = visible();
+          if (!list.length) {
+            var clr = U.button(L('Clear filter'), function () { gsel = []; if (gbtn && gbtn.refresh) gbtn.refresh(); drawItems(); }, { icon: 'close' });
+            host.appendChild(h('div.state', [h('p.muted', L('No titles match these genres.')), clr]));
+            return;
+          }
+          grid = U.grid(list, function (x) { return posterCard(x, type); }, 'posters');
+          host.appendChild(grid);
+        }
+        if (GF && CT && CT.itemGenres && B.genreFilterUI) {
+          gbtn = B.genreFilterUI.button({
+            selected: function () { return gsel; },
+            options: function () {
+              return GF.options(GF.counts(GF.keysList(sorted, keysOf)), CT.genreOrder(), gsel, []).map(function (o) { o.name = CT.genreName(o.key); return o; });
+            },
+            toggle: function (k) { gsel = GF.toggle(gsel, k); drawItems(); },
+            clear: function () { gsel = []; drawItems(); },
+            filling: CT.filling,
+            onOpen: function () { if (!warm && CT.startWarm) warm = CT.startWarm(); },
+            focusBack: function () { return head.querySelector('.cat-genre'); }
+          });
+          head.appendChild(gbtn);
+          if (!offAr) offAr = B.on('ageRatings', function () {
+            setTimeout(function () { if (!gbtn || !gbtn.isConnected) return; if (B.genreFilterUI.isOpen()) B.genreFilterUI.refresh(); if (gsel.length) drawItems(); }, 50);
+          });
+        }
+        el.appendChild(host);
+        drawItems();
       }
       pg.refresh = render;
       pg.onLoading = function () { if (el.querySelector('.state')) render(); };
       pg.onCollections = function () { if (!group) { var y = window.scrollY; render(); window.scrollTo(0, y); } };
-      pg.destroy = function () { if (grid && grid.destroy) grid.destroy(); };
+      pg.destroy = function () {
+        if (grid && grid.destroy) grid.destroy();
+        if (warm) warm.stop();
+        if (offAr) offAr();
+        if (B.genreFilterUI) B.genreFilterUI.close();
+      };
       render();
       return pg;
     };

@@ -100,6 +100,17 @@
     var t = tmdbKeys(x, isShow);
     return t && t.length ? t : providerKeys(x);
   };
+  /** Build 217: genres van een titel voor het genrefilter, per titel gecachet tot er TMDB-gegevens bijkomen. */
+  C.itemGenres = function (x, isShow) {
+    var c = x._gf;
+    if (c && c.v === arVer) return c.k;
+    var k = C.genresOf(x, isShow);
+    x._gf = { v: arVer, k: k };
+    return k;
+  };
+  C.genreName = function (key) { var g = BY_KEY[key]; return g ? L(g.name) : key; };
+  C.genreValid = function (key) { return !!BY_KEY[key]; };
+  C.genreOrder = function () { return C.genres.map(function (g) { return g.key; }); };
 
   // MARK: indeling (per bibliotheekversie en TMDB-bijwerking)
 
@@ -279,6 +290,8 @@
     }
     return { start: go, stop: function () { alive = false; } };
   }
+  /** Build 217: TMDB-genres op de achtergrond aanvullen voor het genrefilter (ook bij categorieën van je server); stop() ruimt op. */
+  C.startWarm = function () { var w = warmer(); w.start(); return w; };
   C.filling = function () {
     if (!AR || !AR.isWarming || !AR.isWarming()) return false;
     var ix = index();
@@ -320,10 +333,12 @@
 
   function typeFrom(q) { var t = q && q.type; return t === 'movie' || t === 'series' ? t : 'all'; }
   function sortFrom(q) { var s = q && q.sort; return C.SORTS.some(function (x) { return x[0] === s; }) ? s : 'popular'; }
-  function query(type, sort) {
+  function genreFrom(q) { return B.genreFilter.parse(q && q.genre, C.genreValid); }
+  function query(type, sort, genres) {
     var p = [];
     if (type !== 'all') p.push('type=' + type);
     if (sort && sort !== 'popular') p.push('sort=' + sort);
+    if (genres && genres.length) p.push('genre=' + B.genreFilter.serialize(genres));
     return p.length ? '?' + p.join('&') : '';
   }
   C.link = function (id, type) { return R.link(['categorie', id]) + query(type || 'all'); };
@@ -536,19 +551,46 @@
     var id = r.parts[1];
     var el = h('div.page.cat-page');
     var pg = { el: el, title: L('Categories') };
-    var type = typeFrom(r.query), sort = sortFrom(r.query);
-    var grid = null, gridBox = null, head = null, warm = warmer(), note = null, shownLen = -1, c = null;
+    var type = typeFrom(r.query), sort = sortFrom(r.query), gsel = genreFrom(r.query);
+    var grid = null, gridBox = null, head = null, warm = warmer(), note = null, shownLen = -1, c = null, gbtn = null;
     var cameFrom = /^#\/categorie\/?(\?|$)/.test(lastHash);
     function back() {
       if (cameFrom && history.length > 1) history.back(); else R.go('/categorie' + query(type));
     }
-    function sync() { history.replaceState(history.state, '', R.link(['categorie', id]) + query(type, sort)); }
+    function sync() { history.replaceState(history.state, '', R.link(['categorie', id]) + query(type, sort, gsel)); }
     function sortLabel() { var s = C.SORTS.filter(function (x) { return x[0] === sort; })[0]; return L(s[1]); }
+    // build 217: genrefilter (meerdere genres, een titel heeft ze allemaal)
+    function keysOf(hh) { return C.itemGenres(hh.item, hh.type === 'series'); }
+    function genreOptions() {
+      var base = C.items(c, type, sort), GF = B.genreFilter;
+      var counts = GF.counts(GF.keysList(base, keysOf));
+      return GF.options(counts, C.genreOrder(), gsel, c.server ? [] : [c.id]).map(function (o) { o.name = C.genreName(o.key); return o; });
+    }
+    function visible() {
+      var items = C.items(c, type, sort);
+      return gsel.length ? B.genreFilter.filter(items, B.genreFilter.keysList(items, keysOf), gsel) : items;
+    }
+    function genreButton() {
+      return B.genreFilterUI.button({
+        selected: function () { return gsel; },
+        options: genreOptions,
+        toggle: function (k) { gsel = B.genreFilter.toggle(gsel, k); sync(); drawGrid(); },
+        clear: function () { gsel = []; sync(); drawGrid(); },
+        filling: C.filling,
+        onOpen: function () { warm.start(); },
+        focusBack: function () { return head && head.querySelector('.cat-genre'); }
+      });
+    }
     function drawGrid() {
       if (grid && grid.destroy) grid.destroy();
       U.clear(gridBox);
-      var items = C.items(c, type, sort);
+      var all = C.items(c, type, sort), items = visible();
       shownLen = items.length;
+      if (all.length && !items.length) {
+        var clear = U.button(L('Clear filter'), function () { gsel = []; sync(); if (gbtn && gbtn.refresh) gbtn.refresh(); drawGrid(); }, { icon: 'close' });
+        gridBox.appendChild(h('div.state.cat-none', [U.icon('grid', 'state-ic'), h('p.muted', L('No titles match these genres.')), clear]));
+        grid = null; return;
+      }
       if (!items.length) { gridBox.appendChild(h('div.state.cat-none', [U.icon('grid', 'state-ic'), h('p.muted', L('No titles in this category yet.'))])); grid = null; return; }
       var opts = type === 'all' && c.movie.length && c.series.length ? { kindBadge: true } : {};
       grid = U.grid(items, function (hh) { return S.posterCard(hh.item, hh.type, opts); }, 'posters', 60);
@@ -570,7 +612,8 @@
       }, { icon: 'sort', cls: 'cat-sort', title: L('Sort') + ': ' + sortLabel() });
       sortBtn.setAttribute('aria-haspopup', 'menu');
       sortBtn.querySelector('span').after(U.icon('down', 'cat-caret'));
-      head.appendChild(h('div.cat-ctl', [seg, sortBtn]));
+      gbtn = genreButton();
+      head.appendChild(h('div.cat-ctl', [seg, gbtn, sortBtn]));
     }
     function focusSeg() { var b = head.querySelector('.seg-it.on'); if (b) b.focus(); }
     function render() {
@@ -600,12 +643,13 @@
       if (!c.server) warm.start();
     }
     function onGenres() {
-      if (!c || c.server || !head) return;
+      if (!c || !head || (c.server && !gsel.length && !B.genreFilterUI.isOpen())) return;
       var fresh = C.byId(id);
       if (!fresh) return;
       c = fresh;
       if (note) note.classList.toggle('hidden', !C.filling());
-      var n = C.items(c, type, sort).length;
+      if (B.genreFilterUI.isOpen()) B.genreFilterUI.refresh();
+      var n = visible().length;
       if (n === shownLen) return;
       // bovenaan: meteen bijwerken; verder naar beneden alleen de aantallen (de lijst springt niet onder je vinger)
       var f = document.activeElement && head.contains(document.activeElement);
@@ -626,7 +670,7 @@
     pg.refresh = render;
     pg.onLoading = function () { if (el.querySelector('.state')) render(); };
     pg.destroy = function () {
-      warm.stop(); clearInterval(tick); offs.forEach(function (f) { f(); });
+      warm.stop(); clearInterval(tick); offs.forEach(function (f) { f(); }); B.genreFilterUI.close();
       document.removeEventListener('keydown', onKey);
       if (grid && grid.destroy) grid.destroy();
     };
