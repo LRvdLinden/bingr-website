@@ -54,6 +54,18 @@
     var p = B.parseTitle(t || '');
     return B.fold((p && p.title) || t || '').replace(NON_WORD, '');
   };
+  /** build 220: een providerlabel voor de titel ("NF - UNABOMBER", "NF: Titel", "PRM | Titel") eraf. Alleen 1-4 tekens met minstens
+   *  een letter, gevolgd door " - ", " | " of ":" en alleen als er daarna nog een titel overblijft: "24 - Hour" en "X-Men" blijven heel. */
+  var LOOSE_LABEL = /^\s*([A-Za-z0-9]{1,4})(?:\s+[-\u2013|]\s+|\s*\|\s*|:\s*)/;
+  X.stripLabel = function (raw) {
+    raw = String(raw == null ? '' : raw);
+    var m = LOOSE_LABEL.exec(raw);
+    if (!m || !/[A-Za-z]/.test(m[1])) return raw;
+    var rest = raw.slice(m[0].length);
+    return /[0-9A-Za-z\u00C0-\uFFFF]/.test(rest) ? rest : raw;
+  };
+  /** Genormaliseerde titel zonder providerlabel (alleen voor de tweede poging bij het zoeken op andere servers). */
+  X.looseNorm = function (t) { return X.normTitle(X.stripLabel(t)); };
   /** Jaar uit de titel als het item er geen heeft. */
   X.yearOf = function (x) {
     var y = B.int(x && x.year);
@@ -69,11 +81,15 @@
   /** Zoekindex van een (ongefilterde) bibliotheek. */
   X.buildIndex = function (raw, chunked) {
     var idx = { movie: Object.create(null), series: Object.create(null), tmdb: { movie: Object.create(null), series: Object.create(null) },
+      loose: { movie: Object.create(null), series: Object.create(null) },
       chanName: Object.create(null), chanEpg: Object.create(null), byId: Object.create(null) };
     function add(kind, x) {
       idx.byId[x.id] = { type: kind, item: x };
       var n = X.normTitle(x.rawTitle || x.title);
       if (n) (idx[kind][n] = idx[kind][n] || []).push(x);
+      // build 220: titel met providerlabel ook onder de titel zonder label (tweede poging bij andere servers)
+      var ln = X.looseNorm(x.rawTitle || x.title);
+      if (ln && ln !== n) (idx.loose[kind][ln] = idx.loose[kind][ln] || []).push(x);
       var t = tmdbOf(x);
       if (t && !idx.tmdb[kind][t]) idx.tmdb[kind][t] = x;
     }
@@ -99,7 +115,49 @@
   /** build 147: zelfde index in stukjes (Promise). */
   X.buildIndexChunked = function (raw) { return X.buildIndex(raw, true); };
   /** Titel bij meta: TMDB-id, anders titel + jaar (±1; zonder jaar aan één kant alleen als er geen met jaar is). */
-  X.matchTitle = function (meta, idx, kind) {
+  X.matchTitle = function (meta, idx, kind, loose) {
+    var hit = X.matchTitleExact(meta, idx, kind);
+    return hit || !loose ? hit : X.matchLoose(meta, idx, kind);
+  };
+  /** build 220: tweede poging: providerlabel voor de titel negeren ("NF - UNABOMBER" = "UNABOMBER"), daarna een titel die er
+   *  een paar tekens bij of af heeft. Alleen bij één kandidaat, of één met een jaar binnen ±1; een ander TMDB-id of jaar telt niet. */
+  X.pickLoose = function (meta, cands) {
+    var y = B.int(meta.y), t = B.int(meta.tmdb);
+    var ok = cands.filter(function (x) {
+      var cy = X.yearOf(x), ct = tmdbOf(x);
+      if (t && ct && t !== ct) return false;
+      return !y || !cy || Math.abs(cy - y) <= 1;
+    });
+    if (ok.length === 1) return ok[0];
+    if (ok.length > 1 && y) {
+      var w = ok.filter(function (x) { var cy = X.yearOf(x); return cy && Math.abs(cy - y) <= 1; });
+      if (w.length === 1) return w[0];
+    }
+    return null;
+  };
+  X.matchLoose = function (meta, idx, kind) {
+    kind = kind || (meta.k === 'series' ? 'series' : 'movie');
+    var q = String(meta.t == null ? '' : meta.t), qn = X.normTitle(q), ql = X.looseNorm(q);
+    if (!ql) return null;
+    var seen = Object.create(null), c = [];
+    function addAll(l) { (l || []).forEach(function (x) { if (!seen[x.id]) { seen[x.id] = true; c.push(x); } }); }
+    var L = idx.loose && idx.loose[kind];
+    if (ql !== qn) addAll(idx[kind][ql]);
+    if (L) { addAll(L[ql]); if (qn !== ql) addAll(L[qn]); }
+    var r = X.pickLoose(meta, c);
+    if (r || ql.length < 5) return r;
+    // "bevat": een paar tekens meer of minder (bijv. een jaar of een taalaanduiding in de naam)
+    var keys = idx._keys && idx._keys[kind];
+    if (!keys) { idx._keys = idx._keys || {}; keys = idx._keys[kind] = Object.keys(idx[kind]); }
+    seen = Object.create(null); c = [];
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (k === ql || k.length < 5 || Math.abs(k.length - ql.length) > 6) continue;
+      if (k.indexOf(ql) >= 0 || ql.indexOf(k) >= 0) addAll(idx[kind][k]);
+    }
+    return X.pickLoose(meta, c);
+  };
+  X.matchTitleExact = function (meta, idx, kind) {
     kind = kind || (meta.k === 'series' ? 'series' : 'movie');
     var t = B.int(meta.tmdb);
     if (t && idx.tmdb[kind][t]) return idx.tmdb[kind][t];
@@ -1284,6 +1342,11 @@
    * fetch=true laadt ontbrekende catalogi (bij aanklikken); op de achtergrond alleen wat al geladen of gecachet is.
    */
   X.search = function (key, hint, fetch) {
+    // build 220: eerst exact op alle andere servers, daarna nog eens met providerlabels weggelaten ("NF - UNABOMBER")
+    // (de tweede ronde alleen bij openen en na een verversing (fetch = true), niet bij de stille achtergrondronde)
+    return X.searchPass(key, hint, fetch, false).then(function (found) { return found || !fetch ? found : X.searchPass(key, hint, fetch, true); });
+  };
+  X.searchPass = function (key, hint, fetch, loose) {
     var p = X.split(key);
     var m = X.meta(key) || {};
     var fb = (searched[lower(key)] && searched[lower(key)].fb) || {};
@@ -1305,7 +1368,7 @@
         if (kind === 'episode') {
           var smeta = m.ep && m.ep.series ? X.meta(m.ep.series) : null;
           var sm = { t: (smeta && smeta.t) || (m.ep && m.ep.st) || m.t, y: (smeta && smeta.y) || m.y, tmdb: smeta && smeta.tmdb, k: 'series' };
-          var s = X.matchTitle(sm, cat.idx, 'series');
+          var s = X.matchTitle(sm, cat.idx, 'series', loose);
           if (!s) return next();
           var view = viewOf(src.id), shown = view && view.byId[s.id] ? view.byId[s.id].item : B.assign({}, s, { _src: isActive(src.id) ? undefined : src });
           return withTimeout(Lib.episodes(shown), 30000).then(function (r) {
@@ -1313,10 +1376,10 @@
             return ep ? { key: src.id + '|' + ep.id, type: 'episode', item: ep, series: shown, src: src } : next();
           }, function () { return next(); });
         }
-        var x = X.matchTitle(m, cat.idx, kind === 'series' ? 'series' : 'movie');
+        var x = X.matchTitle(m, cat.idx, kind === 'series' ? 'series' : 'movie', loose);
         if (x) return { key: src.id + '|' + x.id, type: kind === 'series' ? 'series' : 'movie', item: x, src: src };
         // titel uit voortgang/geschiedenis zonder soort (m.guess): misschien een serie; dan openen, niet remappen
-        if (m.guess) { var gs = X.matchTitle(B.assign({}, m, { k: 'series' }), cat.idx, 'series'); if (gs) return { key: src.id + '|' + gs.id, type: 'series', item: gs, src: src, guess: true }; }
+        if (m.guess) { var gs = X.matchTitle(B.assign({}, m, { k: 'series' }), cat.idx, 'series', loose); if (gs) return { key: src.id + '|' + gs.id, type: 'series', item: gs, src: src, guess: true }; }
         return next();
       }, function () { return next(); });
     }
