@@ -69,6 +69,8 @@ jobs:
           node tools/test/build197_test.js
           # build 217: genrefilter in categorie- en serverlijsten (build217_test)
           node tools/test/build217_test.js
+          # build 218: genremenu toont direct bekende genres, titels in beeld eerst bij TMDB (build218_test)
+          node tools/test/build218_test.js
           # build 200: alle vertalingen: elke L('...') in web/js moet in alle talen staan (check_strings)
           node tools/check_strings.js
           # build 200: bekeken klopt met wat er nu bestaat en geldt over servers (build200_test)

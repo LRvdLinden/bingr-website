@@ -103,9 +103,9 @@
   /** Build 217: genres van een titel voor het genrefilter, per titel gecachet tot er TMDB-gegevens bijkomen. */
   C.itemGenres = function (x, isShow) {
     var c = x._gf;
-    if (c && c.v === arVer) return c.k;
+    if (c && c.v === arVer && c.g === gfVer) return c.k;
     var k = C.genresOf(x, isShow);
-    x._gf = { v: arVer, k: k };
+    x._gf = { v: arVer, g: gfVer, k: k };
     return k;
   };
   C.genreName = function (key) { var g = BY_KEY[key]; return g ? L(g.name) : key; };
@@ -116,6 +116,8 @@
 
   var arVer = 0;
   B.on('ageRatings', function () { arVer++; });
+  var gfVer = 0; // build 218: licht, bij elke paar nieuwe TMDB-genres (genreProgress)
+  B.on('genreProgress', function () { gfVer++; });
   /** Films en/of series, zoals de tabbladen (een verborgen tabblad Films of Series telt hier ook niet mee). */
   function kinds() {
     var hid = D.shared('hiddenTabs', []) || [];
@@ -531,7 +533,8 @@
       drawGenres();
       if (f) { var t2 = genreBox.querySelector('.cat-tile[href^="' + C.link(f, type).split('?')[0] + '"]'); if (t2) t2.focus({ preventScroll: true }); }
     }
-    var offs = [B.on('ageRatings', function () { setTimeout(onGenres, 50); })];
+    var offs = [B.on('ageRatings', function () { setTimeout(onGenres, 50); }), B.on('genreProgress', function () { if (B.genreFilterUI.isOpen() || gsel.length) setTimeout(onGenres, 50); })];
+    if (AR && AR.preload) AR.preload().then(function () { if (B.genreFilterUI.isOpen()) B.genreFilterUI.refresh(); });
     var tick = setInterval(function () { if (note) note.classList.toggle('hidden', !C.filling()); }, 2000);
     arrowNav(el, '.cat-tile');
     pg.refresh = render;
@@ -570,6 +573,14 @@
       var items = C.items(c, type, sort);
       return gsel.length ? B.genreFilter.filter(items, B.genreFilter.keysList(items, keysOf), gsel) : items;
     }
+    // build 218: titels van deze lijst als eerste bij TMDB opzoeken, zodat het genremenu snel genres toont
+    function prioritize() {
+      if (!AR || !AR.prioritize || !c) return;
+      var list = C.items(c, type, sort).slice(0, 300).map(function (hh) {
+        var x = hh.item; return { title: x.rawTitle || x.title, year: x.year, isShow: hh.type === 'series', imdb: x.imdbID || null };
+      });
+      AR.prioritize(list, Lib.raw);
+    }
     function genreButton() {
       return B.genreFilterUI.button({
         selected: function () { return gsel; },
@@ -577,7 +588,7 @@
         toggle: function (k) { gsel = B.genreFilter.toggle(gsel, k); sync(); drawGrid(); },
         clear: function () { gsel = []; sync(); drawGrid(); },
         filling: C.filling,
-        onOpen: function () { warm.start(); },
+        onOpen: function () { prioritize(); warm.start(); },
         focusBack: function () { return head && head.querySelector('.cat-genre'); }
       });
     }

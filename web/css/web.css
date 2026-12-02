@@ -982,6 +982,10 @@ button.st-row:hover, a.st-row:hover { background: #242424; }
 .gf-menu .gf-n { margin-left: auto; color: var(--sec); font-size: 13px; font-variant-numeric: tabular-nums; }
 .gf-menu .gf-clear { border-bottom: 1px solid #ffffff1f; margin-bottom: 4px; }
 .gf-menu .gf-none { padding: 10px 16px; color: var(--sec); font-size: 13.5px; }
+.gf-menu .gf-fill { display: flex; align-items: center; gap: 8px; padding: 8px 16px 10px; border-top: 1px solid var(--line, #ffffff1f); color: var(--sec); font-size: 12px; }
+.gf-menu .gf-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent, #e50914); animation: gf-pulse 1.2s ease-in-out infinite; }
+@keyframes gf-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .gf-menu .gf-dot { animation: none; } }
 .gf-menu.gf-sheet { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; min-width: 0; max-height: 75vh; border-radius: 16px 16px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
 .gf-menu.gf-sheet .menu-it { padding: 14px 20px; font-size: 16px; }
 .cat-items { position: relative; z-index: 1; margin-top: 20px; }

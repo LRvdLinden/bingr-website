@@ -29,7 +29,11 @@
 
   UI.close = function () { if (cur) cur.close(); };
   /** Opties veranderd (bijvoorbeeld TMDB-genres erbij): het open menu opnieuw tekenen. */
-  UI.refresh = function () { if (cur) cur.render(); };
+  UI.refresh = function () { if (cur) cur.update(); };
+  /** Handtekening van wat het menu toont (genres, aantallen, keuze, aanvullen-regel): alleen bij verschil opnieuw tekenen. */
+  UI.signature = function (opts, sel, filling) {
+    return opts.map(function (o) { return o.key + ':' + o.count + (o.on ? '*' : ''); }).join(',') + '|' + (sel || []).join(',') + '|' + (filling ? 1 : 0);
+  };
   UI.isOpen = function () { return !!cur; };
 
   UI.open = function (cfg, anchor) {
@@ -57,6 +61,7 @@
       e.preventDefault(); e.stopPropagation();
       if (all[n]) all[n].focus();
     }
+    var sig = '';
     function render(focusKey) {
       var opts = cfg.options(), sel = cfg.selected();
       var had = document.activeElement && menu.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
@@ -67,14 +72,17 @@
         clr.addEventListener('click', function (e) { e.stopPropagation(); cfg.clear(); if (anchor.refresh) anchor.refresh(); render(''); });
         menu.appendChild(clr);
       }
-      if (!opts.length) menu.appendChild(h('div.gf-none', cfg.filling && cfg.filling() ? L('Filling in genres…') : L('No genres found yet.')));
+      var busy = !!(cfg.filling && cfg.filling());
+      sig = UI.signature(opts, sel, busy);
+      // zijn er al genres (provider of TMDB-cache), dan staan die er direct; "Bezig met aanvullen…" is dan een kleine regel onderaan
+      if (!opts.length) menu.appendChild(h('div.gf-none', busy ? L('Filling in genres…') : L('No genres found yet.')));
       opts.forEach(function (o) {
         var b = h('button.menu-it.gf-it' + (o.on ? '.on' : ''), { type: 'button', role: 'menuitemcheckbox', 'aria-checked': o.on ? 'true' : 'false', 'data-k': o.key },
           [U.icon(o.on ? 'check' : 'blank'), h('span', o.name), h('span.gf-n', String(o.count))]);
         b.addEventListener('click', function (e) { e.stopPropagation(); cfg.toggle(o.key); if (anchor.refresh) anchor.refresh(); render(o.key); });
         menu.appendChild(b);
       });
-      if (opts.length && cfg.filling && cfg.filling()) menu.appendChild(h('div.gf-none', L('Filling in genres…')));
+      if (opts.length && busy) menu.appendChild(h('div.gf-fill', { role: 'status' }, [h('span.gf-dot'), h('span', L('Filling in genres…'))]));
       var want = focusKey != null ? focusKey : had;
       var all = items(), f = null;
       if (want != null) f = all.filter(function (x) { return x.getAttribute('data-k') === want; })[0];
@@ -85,7 +93,8 @@
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(veil);
     document.body.appendChild(menu);
-    cur = { menu: menu, close: close, render: function () { render(); } };
+    cur = { menu: menu, close: close, render: function () { render(); },
+      update: function () { var o = cfg.options(); if (UI.signature(o, cfg.selected(), !!(cfg.filling && cfg.filling())) !== sig) render(); } };
     render();
     if (!phone) {
       var r = anchor.getBoundingClientRect();

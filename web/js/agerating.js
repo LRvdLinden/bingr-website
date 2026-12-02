@@ -178,6 +178,28 @@
   AR.lookup = function (x, isShow) { return AR.preload().then(function () { return fetchOne({ title: x.rawTitle || x.title, year: x.year, isShow: isShow, imdb: x.imdbID || null }); }); };
 
   var bump = B.debounce(function () { B.emit('ageRatings'); }, 2500);
+  // Build 218: titels die nu in beeld zijn (een lijst met het genrefilter) gaan voor op de rest van de bibliotheek, en elke
+  // paar titels meldt 'genreProgress' (licht: geen herindexering van de hele bibliotheek), zodat het genremenu snel vult.
+  var prio = [], progress = B.debounce(function () { B.emit('genreProgress'); }, 600);
+  function nextPart(todo, st, n) {
+    var part = [];
+    while (part.length < n && prio.length) { var p = prio.shift(); if (!fresh(cache[AR.key(p.title, p.year, p.isShow)])) part.push(p); }
+    while (part.length < n && st.i < todo.length) part.push(todo[st.i++]);
+    return part;
+  }
+  /** Titels (lijst van {title, year, isShow, imdb}) vooraan in de rij van het bijwerken zetten; start het bijwerken zo nodig. */
+  AR.prioritize = function (list, raw) {
+    if (!apiKey()) return;
+    var seen = {};
+    prio.forEach(function (p) { seen[AR.key(p.title, p.year, p.isShow)] = true; });
+    var add = [];
+    (list || []).forEach(function (t) {
+      var k = AR.key(t.title, t.year, t.isShow);
+      if (!seen[k] && !fresh(cache[k])) { seen[k] = true; add.push(t); }
+    });
+    prio = add.concat(prio).slice(0, 600);
+    if (!running && prio.length && raw) AR.warm(raw);
+  };
   /** Hele bibliotheek bijwerken (alleen bij een profiel met leeftijdsgrens). Kindergroepen eerst. */
   AR.warm = function (raw) {
     if (!apiKey() || running || !raw) return Promise.resolve();
@@ -194,23 +216,24 @@
       raw.series.forEach(function (s) { add(s, true); });
       todo.sort(function (a, b) { return (b.kids ? 1 : 0) - (a.kids ? 1 : 0) || b.rating - a.rating; });
       todo = todo.slice(0, MAX_PER_RUN);
-      var i = 0, since = 0;
+      var st = { i: 0 }, since = 0;
       return new Promise(function (resolve) {
         function batch() {
-          if (i >= todo.length || !running) { resolve(); return; }
-          // pas verder als er even geen toets is ingedrukt: scrollen gaat voor
+          if (!running) { resolve(); return; }
+          // pas verder als er even geen toets is ingedrukt: scrollen gaat voor (voor titels in beeld: sneller)
           B.whenQuiet(function () {
-            var part = todo.slice(i, i + 4);
-            i += part.length;
+            var part = nextPart(todo, st, 4);
+            if (!part.length) { resolve(); return; }
             Promise.all(part.map(fetchOne)).then(function () {
               since += part.length;
+              progress();
               if (since >= 40) { since = 0; bump(); }
               setTimeout(batch, 80);
             });
-          }, 500);
+          }, prio.length ? 100 : 500);
         }
         batch();
-      }).then(function () { bump(); });
+      }).then(function () { bump(); progress(); });
     }).then(function () { running = false; }, function () { running = false; });
   };
   AR.stop = function () { running = false; };
