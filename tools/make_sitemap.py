@@ -28,6 +28,13 @@ PAGES = [
 ]
 
 
+def all_pages():
+    """PAGES plus de versiepagina's changelog/<versie>/ (tools/make_changelog_pages.py); lastmod = datum van die versie."""
+    import json
+    extra = [(f"changelog/{x['version']}/", x["date"]) for x in json.loads((ROOT / "assets/changelog.json").read_text(encoding="utf-8"))]
+    return PAGES + extra
+
+
 def lastmod(files):
     dates = []
     for f in files:
@@ -51,11 +58,11 @@ def build():
          '     per pagina de schone URL (Nederlands, ook x-default) en ?lang=en. Niet: account/, koppelen/, bevestigen/,',
          '     reset/, unsubscribe/, tv/, trailer/, status/incident/ (noindex) en web/ (de webspeler, een app achter een login). -->',
          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
-    for path, files in PAGES:
+    for path, files in all_pages():
         if noindex(path):
             raise SystemExit(f"{path or '/'} heeft noindex en hoort niet in de sitemap")
         nl, en = BASE + path, BASE + path + "?lang=en"
-        mod = lastmod(files)
+        mod = files if isinstance(files, str) else lastmod(files)
         for loc in (nl, en):
             L.append("  <url>")
             L.append(f"    <loc>{escape(loc)}</loc>")
@@ -77,4 +84,4 @@ if __name__ == "__main__":
         print("sitemap.xml klopt")
     else:
         target.write_text(xml, encoding="utf-8")
-        print(f"sitemap.xml geschreven ({len(PAGES) * 2} URL's)")
+        print(f"sitemap.xml geschreven ({len(all_pages()) * 2} URL's)")

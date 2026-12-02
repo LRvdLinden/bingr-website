@@ -68,6 +68,7 @@
 .pi svg{width:14px;height:14px}
 .pi.and{background:#3ddc841f;color:#8ef0bd}.pi.win{background:#0078d424;color:#8cc8ff}.pi.web{background:#e509141f;color:#ff9da1}.pi.srv{background:#f59e0b1f;color:#ffc56b}.pi.all{background:#ffffff0d;color:#a9a9a9}
 .empty{color:var(--sec);padding:30px 0}
+.own{margin-top:18px;font-size:14px;font-weight:600}.own a{color:var(--sec);text-decoration:none}.own a:hover{color:#fff;text-decoration:underline}
 
 /* layout met "Nieuwste versie per apparaat" */
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:32px;align-items:start}
@@ -148,10 +149,10 @@
   const lang = BingrSite.lang;
   const T = {
     nl: { intro: "Wat er nieuw, verbeterd en opgelost is in elke versie van Bingr, met per punt de apparaten waarvoor het geldt. De buildnummers lopen door; een apparaat krijgt alleen een nieuwe build als er voor dat apparaat iets verandert.",
-          fPlatform: "Apparaat", fType: "Soort", all: "Alles", allApps: "Alle apps", latest: "Nieuwste", version: "Versie", current: "Nieuwste versie per apparaat", copyLink: "Link kopiëren", copied: "Gekopieerd", copyTitle: "Kopieer de link naar build %d",
+          fPlatform: "Apparaat", fType: "Soort", all: "Alles", allApps: "Alle apps", latest: "Nieuwste", version: "Versie", current: "Nieuwste versie per apparaat", copyLink: "Link kopiëren", copied: "Gekopieerd", copyTitle: "Kopieer de link naar versie %d", own: "Eigen pagina van deze versie →",
           new: "Nieuw", improved: "Verbeterd", fixed: "Opgelost", none: "Niets", empty: "Geen wijzigingen voor deze keuze." },
     en: { intro: "What's new, improved and fixed in every version of Bingr, with the devices each item applies to. Build numbers run in one sequence; a device only gets a new build when something changes for that device.",
-          fPlatform: "Device", fType: "Type", all: "All", allApps: "All apps", latest: "Latest", version: "Version", current: "Latest version per device", copyLink: "Copy link", copied: "Copied", copyTitle: "Copy the link to build %d",
+          fPlatform: "Device", fType: "Type", all: "All", allApps: "All apps", latest: "Latest", version: "Version", current: "Latest version per device", copyLink: "Copy link", copied: "Copied", copyTitle: "Copy the link to version %d", own: "Page of this version →",
           new: "New", improved: "Improved", fixed: "Fixed", none: "Nothing", empty: "No changes for this selection." }
   }[lang];
   const S = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -203,14 +204,16 @@
         // elk platform heeft zijn eigen build: de nieuwste build met een punt voor dit platform
         const e = data.find((x) => x.items.some((i) => eff(i.platforms || [], x.build).includes(k)));
         if (!e) return "";
-        return `<a class="cv" href="?p=${k}" data-cp="${k}">${IC[k]}<span class="cn">${esc(l)}</span><span class="cb">${esc(e.version || "1.0.0")} · <b>Build ${e.build}</b><br><span class="cd">${fmt(e)}</span></span></a>`;
+        return `<a class="cv" href="?p=${k}" data-cp="${k}">${IC[k]}<span class="cn">${esc(l)}</span><span class="cb">${esc(e.version || "1.0.0")} · <b>Build ${(e.builds && e.builds[k]) || e.build}</b><br><span class="cd">${fmt(e)}</span></span></a>`;
       }).join("");
       const box = document.getElementById("cur");
       box.innerHTML = `<h2 id="curTitle">${T.current}</h2><div class="cvs">${rows}</div>`;
       box.querySelectorAll("[data-cp]").forEach((x) => x.onclick = (ev) => { ev.preventDefault(); fp = x.dataset.cp; const sel = document.getElementById("fp"); if (sel) sel.value = fp; try { const u = new URL(location.href); u.searchParams.set("p", fp); history.replaceState(null, "", u); } catch (e) {} render(); document.getElementById("list").scrollIntoView({ behavior: "smooth", block: "start" }); });
     })();
     const LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg>';
-    const buildLink = (b) => "https://bingr.online/changelog/#build-" + b;
+    const buildLink = (b) => { const e = data.find((x) => String(x.build) === String(b)); return "https://bingr.online/changelog/" + (e ? e.version + "/" : "#build-" + b); };
+    // elke versie heeft een eigen pagina (changelog/<versie>/); een oude #build-N-link gaat daarheen (N valt in het bereik van die versie)
+    const pageOf = (n) => { const i = data.findIndex((x, j) => n <= x.build && (j + 1 >= data.length || n > data[j + 1].build)); return i < 0 ? null : data[i].version; };
     function copyText(t) {
       if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
       return new Promise((ok, no) => { const a = document.createElement("textarea"); a.value = t; a.style.position = "fixed"; a.style.opacity = "0"; document.body.appendChild(a); a.select();
@@ -219,7 +222,9 @@
     // Gedeelde link (#build-62): die build openklappen, zichtbaar maken (filters zo nodig terug op Alles) en ernaartoe scrollen
     function goToHash() {
       const m = /^#build-(\d+)$/.exec(location.hash || ""); if (!m) return false;
-      const n = Number(m[1]); if (!data.some((e) => e.build === n)) return false;
+      const n = Number(m[1]);
+      const pv = pageOf(n); if (pv) { try { location.replace(pv + "/" + (q.get("lang") ? "?lang=" + encodeURIComponent(q.get("lang")) : "")); return true; } catch (e) {} }
+      if (!data.some((e) => e.build === n)) return false;
       openSet = openSet || new Set(); openSet.add(n);
       if (!document.getElementById("build-" + n)) { fp = "all"; ft = "all"; }
       render();
@@ -255,14 +260,14 @@
         const isOpen = openSet ? openSet.has(e.build) : e.build === firstBuild;
         const top = e.build === data[0].build ? `<span class="latest">${T.latest}</span>` : "";
         const chev = '<span class="plus chev" aria-hidden="true"></span>';
-        const cp = `<button type="button" class="cp" data-cp-b="${e.build}" title="${T.copyTitle.replace("%d", e.build)}" aria-label="${T.copyTitle.replace("%d", e.build)}">${LINK}<span class="t">${T.copyLink}</span></button>`;
-        return `<section class="rel${isOpen ? " open" : ""}" id="build-${e.build}" data-b="${e.build}">${cp}<button type="button" class="rhead" aria-expanded="${isOpen}"><span class="rv"><span class="v">${T.version} ${e.version || "1.0.0"}</span><span class="b">Build ${e.build}</span><span class="d">${new Date(e.date).toLocaleDateString(loc, { day: "numeric", month: "long", year: "numeric" })}</span>${top}</span><span class="rsum">${counts}${plats(all, e.build)}</span>${chev}</button><div class="rbody">${groups}</div></section>`;
+        const cp = `<button type="button" class="cp" data-cp-b="${e.build}" title="${T.copyTitle.replace("%d", e.version)}" aria-label="${T.copyTitle.replace("%d", e.version)}">${LINK}<span class="t">${T.copyLink}</span></button>`;
+        return `<section class="rel${isOpen ? " open" : ""}" id="build-${e.build}" data-b="${e.build}">${cp}<button type="button" class="rhead" aria-expanded="${isOpen}"><span class="rv"><span class="v">${T.version} ${e.version || "1.0.0"}</span><span class="d">${new Date(e.date).toLocaleDateString(loc, { day: "numeric", month: "long", year: "numeric" })}</span>${top}</span><span class="rsum">${counts}${plats(all, e.build)}</span>${chev}</button><div class="rbody">${groups}<p class="own"><a href="${e.version}/">${T.own}</a></p></div></section>`;
       }).join("");
       document.getElementById("list").innerHTML = html || `<p class="empty">${T.empty}</p>`;
       document.querySelectorAll(".rel .cp").forEach((b) => b.onclick = (ev) => {
         ev.stopPropagation(); const n = b.dataset.cpB, url = buildLink(n);
         const done = () => { b.classList.add("ok"); b.querySelector(".t").textContent = T.copied; b.setAttribute("aria-label", T.copied);
-          setTimeout(() => { b.classList.remove("ok"); b.querySelector(".t").textContent = T.copyLink; b.setAttribute("aria-label", T.copyTitle.replace("%d", n)); }, 1800); };
+          setTimeout(() => { b.classList.remove("ok"); b.querySelector(".t").textContent = T.copyLink; b.setAttribute("aria-label", T.copyTitle.replace("%d", (data.find((x) => String(x.build) === String(n)) || {}).version || n)); }, 1800); };
         copyText(url).then(done, () => { window.prompt(T.copyLink, url); });
         try { history.replaceState(null, "", "#build-" + n); } catch (e) {}
       });

@@ -1,0 +1,23 @@
+/* Stijl van de versiepagina's changelog/<versie>/ (gemaakt door tools/make_changelog_pages.py); sluit aan op changelog/index.html */
+.crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--sec);margin-bottom:18px}
+.crumbs a{color:var(--sec);text-decoration:none}.crumbs a:hover{color:#fff;text-decoration:underline}
+.crumbs [aria-current]{color:#fff;font-weight:600}
+.tcs{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.tcs [data-l]{display:flex;flex-wrap:wrap;gap:8px}.tcs [data-l][hidden]{display:none}
+.tc{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;border-radius:5px;padding:3px 8px;background:#ffffff0d}
+.tc.new{color:#6ee68a}.tc.improved{color:#8fb8ff}.tc.fixed{color:var(--warn)}.tc .n{color:#fff;opacity:.75}
+.vbody{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:22px}
+.grp{margin-top:20px}.grp:first-child{margin-top:0}
+.grp h2{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;margin:0 0 4px}
+.grp h2::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.grp.new h2{color:#6ee68a}.grp.improved h2{color:#8fb8ff}.grp.fixed h2{color:var(--warn)}
+.grp ul{list-style:none;margin:0;padding:0}
+.grp li{position:relative;padding:6px 0 6px 16px;color:#e2e2e2;font-size:15.5px;line-height:1.55}
+.grp li::before{content:"";position:absolute;left:3px;top:15px;width:5px;height:5px;border-radius:50%;background:#fff;opacity:.3}
+.pl{display:inline}.pl .pi{margin-left:6px}
+.pi{display:inline-flex;white-space:nowrap;align-items:center;font-size:11.5px;font-weight:700;border-radius:5px;padding:2px 7px;background:#ffffff12;color:#d0d0d0;vertical-align:1px}
+.pi.and{background:#3ddc841f;color:#8ef0bd}.pi.win{background:#0078d424;color:#8cc8ff}.pi.web{background:#e509141f;color:#ff9da1}.pi.srv{background:#f59e0b1f;color:#ffc56b}.pi.all{background:#ffffff0d;color:#a9a9a9}
+.vnav{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:26px;font-size:15px;font-weight:600}
+.vnav a{color:#fff;text-decoration:none}.vnav a:hover{text-decoration:underline}.vnav .all{margin-left:auto;color:var(--sec)}
+[data-l][hidden]{display:none!important}
+.bpp{margin-top:12px;color:var(--sec);font-size:14px}

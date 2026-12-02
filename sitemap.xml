@@ -5,142 +5,366 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://bingr.online/</loc>
-    <lastmod>2026-11-02</lastmod>
+    <lastmod>2026-12-02</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/"/>
   </url>
   <url>
     <loc>https://bingr.online/?lang=en</loc>
-    <lastmod>2026-11-02</lastmod>
+    <lastmod>2026-12-02</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/"/>
   </url>
   <url>
     <loc>https://bingr.online/iptv-app/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/iptv-app/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/iptv-app/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/iptv-app/"/>
   </url>
   <url>
     <loc>https://bingr.online/iptv-app/?lang=en</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/iptv-app/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/iptv-app/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/iptv-app/"/>
   </url>
   <url>
     <loc>https://bingr.online/m3u-xtream-toevoegen/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/m3u-xtream-toevoegen/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/m3u-xtream-toevoegen/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/m3u-xtream-toevoegen/"/>
   </url>
   <url>
     <loc>https://bingr.online/m3u-xtream-toevoegen/?lang=en</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/m3u-xtream-toevoegen/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/m3u-xtream-toevoegen/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/m3u-xtream-toevoegen/"/>
   </url>
   <url>
     <loc>https://bingr.online/vergelijking/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/vergelijking/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/vergelijking/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/vergelijking/"/>
   </url>
   <url>
     <loc>https://bingr.online/vergelijking/?lang=en</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/vergelijking/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/vergelijking/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/vergelijking/"/>
   </url>
   <url>
     <loc>https://bingr.online/changelog/</loc>
-    <lastmod>2026-11-02</lastmod>
+    <lastmod>2026-12-02</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/"/>
   </url>
   <url>
     <loc>https://bingr.online/changelog/?lang=en</loc>
-    <lastmod>2026-11-02</lastmod>
+    <lastmod>2026-12-02</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/"/>
   </url>
   <url>
     <loc>https://bingr.online/status/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/status/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/status/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/status/"/>
   </url>
   <url>
     <loc>https://bingr.online/status/?lang=en</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/status/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/status/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/status/"/>
   </url>
   <url>
     <loc>https://bingr.online/status/history/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/status/history/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/status/history/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/status/history/"/>
   </url>
   <url>
     <loc>https://bingr.online/status/history/?lang=en</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/status/history/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/status/history/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/status/history/"/>
   </url>
   <url>
     <loc>https://bingr.online/upgrade/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/upgrade/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/upgrade/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/upgrade/"/>
   </url>
   <url>
     <loc>https://bingr.online/upgrade/?lang=en</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/upgrade/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/upgrade/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/upgrade/"/>
   </url>
   <url>
     <loc>https://bingr.online/privacy.html</loc>
-    <lastmod>2026-11-02</lastmod>
+    <lastmod>2026-12-02</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/privacy.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/privacy.html?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/privacy.html"/>
   </url>
   <url>
     <loc>https://bingr.online/privacy.html?lang=en</loc>
-    <lastmod>2026-11-02</lastmod>
+    <lastmod>2026-12-02</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/privacy.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/privacy.html?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/privacy.html"/>
   </url>
   <url>
     <loc>https://bingr.online/voorwaarden/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/voorwaarden/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/voorwaarden/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/voorwaarden/"/>
   </url>
   <url>
     <loc>https://bingr.online/voorwaarden/?lang=en</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/voorwaarden/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/voorwaarden/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/voorwaarden/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.6/</loc>
+    <lastmod>2026-12-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.6/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.6/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.6/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.6/?lang=en</loc>
+    <lastmod>2026-12-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.6/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.6/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.6/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.5/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.5/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.5/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.5/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.5/?lang=en</loc>
+    <lastmod>2026-12-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.5/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.5/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.5/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.4/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.4/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.4/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.4/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.4/?lang=en</loc>
+    <lastmod>2026-11-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.4/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.4/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.4/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.3/</loc>
+    <lastmod>2026-11-29</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.3/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.3/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.3/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.3/?lang=en</loc>
+    <lastmod>2026-11-29</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.3/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.3/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.3/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.2/</loc>
+    <lastmod>2026-11-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.2/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.2/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.2/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.2/?lang=en</loc>
+    <lastmod>2026-11-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.2/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.2/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.2/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.1/</loc>
+    <lastmod>2026-11-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.1/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.1/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.1/?lang=en</loc>
+    <lastmod>2026-11-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.1/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.1/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.0/</loc>
+    <lastmod>2026-11-21</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.0/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.0/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.0/?lang=en</loc>
+    <lastmod>2026-11-21</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.0/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.0/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.8/</loc>
+    <lastmod>2026-11-20</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.8/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.8/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.8/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.8/?lang=en</loc>
+    <lastmod>2026-11-20</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.8/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.8/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.8/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.7/</loc>
+    <lastmod>2026-11-15</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.7/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.7/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.7/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.7/?lang=en</loc>
+    <lastmod>2026-11-15</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.7/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.7/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.7/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.6/</loc>
+    <lastmod>2026-11-13</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.6/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.6/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.6/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.6/?lang=en</loc>
+    <lastmod>2026-11-13</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.6/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.6/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.6/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.5/</loc>
+    <lastmod>2026-11-07</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.5/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.5/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.5/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.5/?lang=en</loc>
+    <lastmod>2026-11-07</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.5/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.5/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.5/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.4/</loc>
+    <lastmod>2026-11-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.4/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.4/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.4/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.4/?lang=en</loc>
+    <lastmod>2026-11-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.4/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.4/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.4/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.3/</loc>
+    <lastmod>2026-11-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.3/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.3/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.3/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.3/?lang=en</loc>
+    <lastmod>2026-11-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.3/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.3/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.3/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.2/</loc>
+    <lastmod>2026-10-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.2/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.2/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.2/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.2/?lang=en</loc>
+    <lastmod>2026-10-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.2/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.2/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.2/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.1/</loc>
+    <lastmod>2026-10-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.1/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.1/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.1/?lang=en</loc>
+    <lastmod>2026-10-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.1/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.1/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.1/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.0/</loc>
+    <lastmod>2026-10-22</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.0/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.0/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.0.0/?lang=en</loc>
+    <lastmod>2026-10-22</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.0.0/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.0.0/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.0.0/"/>
   </url>
 </urlset>
