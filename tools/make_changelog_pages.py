@@ -188,8 +188,8 @@ def page(v, prev, nxt, chunk, ver, css):
         nav_links.append(f'<a href="../{nxt["version"]}/" rel="next">{bi("← Nieuwer: " + nxt["version"], "← Newer: " + nxt["version"])}</a>')
     if prev:
         nav_links.append(f'<a href="../{prev["version"]}/" rel="prev">{bi("Ouder: " + prev["version"] + " →", "Older: " + prev["version"] + " →")}</a>')
-    crumbs = ('<nav class="crumbs" aria-label="Kruimelpad"><a href="../../">Bingr</a><span aria-hidden="true">›</span>'
-              f'<a href="../">Changelog</a><span aria-hidden="true">›</span><span aria-current="page">{e(version)}</span></nav>')
+    crumbs = ('<div class="crumbs" role="navigation" aria-label="Kruimelpad"><a href="../../">Bingr</a><span aria-hidden="true">›</span>'
+              f'<a href="../">Changelog</a><span aria-hidden="true">›</span><span aria-current="page">{e(version)}</span></div>')
     ld = {"@context": "https://schema.org", "@graph": [
         {"@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": "Bingr", "item": BASE},
@@ -247,8 +247,8 @@ def page(v, prev, nxt, chunk, ver, css):
 <body class="sub-page">
 {chunk_nav}
 <main><div class="wrap narrow">
-  {crumbs}
   <header class="phead"><h1 class="ttl">Bingr {ver_slug}</h1>
+  {crumbs}
     <p class="sub">{bi(f"{date_txt(v['date'], 'nl')} · {n} {'wijziging' if n == 1 else 'wijzigingen'}", f"{date_txt(v['date'], 'en')} · {n} {'change' if n == 1 else 'changes'}")}</p>
     <p class="tcs">{bi(chips('nl'), chips('en'))}</p></header>
   <article class="vbody">{bi(groups('nl'), groups('en'), 'div')}</article>

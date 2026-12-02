@@ -1,5 +1,5 @@
 /* Stijl van de versiepagina's changelog/<versie>/ (gemaakt door tools/make_changelog_pages.py); sluit aan op changelog/index.html */
-.crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--sec);margin-bottom:18px}
+.crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--sec);margin:16px 0 10px}
 .crumbs a{color:var(--sec);text-decoration:none}.crumbs a:hover{color:#fff;text-decoration:underline}
 .crumbs [aria-current]{color:#fff;font-weight:600}
 .tcs{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
