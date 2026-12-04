@@ -22,6 +22,8 @@
   X.TTL_MS = 15000;      // zolang geldt een opgehaalde stand van de provider
   X.TIMEOUT_MS = 4000;   // maximaal wachten op user_info
   X.BANNER_MS = 6000;
+  X.RECENT_MS = 60000;   // een net gestopte of vervangen eigen stream telt zo lang niet mee (providers laten active_cons 30-60 s achterlopen)
+  X.RECHECK_MS = 3000;   // vóór "Alle streams bezet": nog één verse controle na zo lang
 
   // MARK: pure logica
 
@@ -30,7 +32,12 @@
     if (!conn) return false;
     var max = Number(conn.max) || 0, active = Number(conn.active) || 0;
     if (max <= 0) return false;
-    return active - (own ? 1 : 0) >= max;
+    return active - (Number(own) || 0) >= max;
+  };
+
+  /** Eigen verbindingen van dit apparaat op de provider: de huidige stream (ook bij pauze of laden) + een net gestopte of vervangen stream (recentAt, ms-tijdstip). */
+  X.ownCount = function (currentSame, recentAt, now) {
+    return (currentSame ? 1 : 0) + (recentAt && now - recentAt >= 0 && now - recentAt < X.RECENT_MS ? 1 : 0);
   };
 
   /** Volgende server uit servers [{id, key, name}] die niet in skip ({sleutel: true}) staat, anders null. */
@@ -54,7 +61,11 @@
   X.run = function (env) {
     var rows = [], skip = {}, i = 0, list = env.servers || [];
     Object.keys(env.knownBusy || {}).forEach(function (k) { skip[k] = true; });
-    function row(s, state) { rows.push({ id: s.id, name: s.name, state: state }); }
+    function row(s, state, conn) {
+      var r = { id: s.id, name: s.name, state: state };
+      if (conn && Number(conn.max) > 0) { r.max = Number(conn.max); r.active = Number(conn.active) || 0; }
+      rows.push(r);
+    }
     function step() {
       if (i >= list.length) return Promise.resolve({ found: null, rows: rows });
       var s = list[i++], k = s.key || s.id;
@@ -62,7 +73,7 @@
       return Promise.resolve().then(function () { return env.candidate(s); }).then(function (c) { return c || null; }, function () { return null; }).then(function (c) {
         if (!c) { row(s, 'unavailable'); return step(); }
         return Promise.resolve().then(function () { return env.status(s, c); }).then(function (v) { return v || null; }, function () { return null; }).then(function (conn) {
-          if (X.isBusy(conn, env.own ? env.own(s) : false)) { skip[k] = true; row(s, 'busy'); return step(); }
+          if (X.isBusy(conn, env.own ? env.own(s) : false)) { skip[k] = true; row(s, 'busy', conn); return step(); }
           return { found: { server: s, candidate: c }, rows: rows };
         });
       });
@@ -76,7 +87,10 @@
       title: L('All streams busy'),
       text: playing ? L('There is no free stream on any of your servers for %@. What you are already watching keeps playing.', title)
         : L('There is no free stream on any of your servers for %@. Try again later.', title),
-      rows: (rows || []).map(function (r) { return { name: r.name, state: r.state, label: r.state === 'busy' ? L('busy') : L('not available') }; })
+      rows: (rows || []).map(function (r) {
+        var label = r.state === 'busy' ? (r.max > 0 ? L('busy %@/%@', r.active, r.max) : L('busy')) : L('not available');
+        return { name: r.name, state: r.state, label: label };
+      })
     };
   };
 
@@ -103,10 +117,19 @@
   }
   function currentPlaying() { var c = B.player && B.player.current; return !!(c && c.playing && c.playing()); }
   /** Speelt de huidige stream op dezelfde provider als src? Dan wordt die door de nieuwe vervangen. */
+  var recent = X.recent = {}, lastKey = null;
   function ownOn(src) {
-    var c = B.player && B.player.current;
-    if (!c || !c.playing || !c.playing() || !c.item) return false;
-    return keyOf(srcOf(c.item())) === keyOf(src);
+    var c = B.player && B.player.current, k = keyOf(src), same = false;
+    // ook bij pauze of laden: de verbinding bestaat dan nog
+    try { same = !!(c && c.item && c.item() && keyOf(srcOf(c.item())) === k); } catch (e) { same = false; }
+    return X.ownCount(same, recent[k], Date.now());
+  }
+  if (B.on) {
+    B.on('playerOpened', function () {
+      var c = B.player && B.player.current;
+      try { lastKey = c && c.item && c.item() ? keyOf(srcOf(c.item())) : null; } catch (e) { lastKey = null; }
+    });
+    B.on('playerClosed', function () { if (lastKey) recent[lastKey] = Date.now(); lastKey = null; });
   }
   /** Voor deze stream controleren? Alleen Xtream (daar staat max_connections), live/film/aflevering, niet offline, niet al gecontroleerd. */
   X.applies = function (item, ctx) {
@@ -221,14 +244,21 @@
     servers[0].src = origin;
     var find = finder(item, ctx, origin);
     var playingNow = currentPlaying();
-    X.run({
-      servers: servers, knownBusy: knownBusy,
-      candidate: function (s) { return find(s.src); },
-      status: function (s) { return P.providerLimit.status(s.src, 5000, X.TIMEOUT_MS); },
-      own: function (s) { return ownOn(s.src); }
-    }).then(function (r) {
+    function pass(known, fresh) {
+      return X.run({
+        servers: servers, knownBusy: known,
+        candidate: function (s) { return find(s.src); },
+        status: function (s) { return P.providerLimit.status(s.src, fresh ? 0 : 5000, X.TIMEOUT_MS); },
+        own: function (s) { return ownOn(s.src); }
+      });
+    }
+    function logRows(rows) {
+      (rows || []).forEach(function (r) { if (r.state === 'busy' && B.log) B.log('stream', 'bezet ' + (r.name || r.id) + (r.max > 0 ? ' ' + r.active + '/' + r.max : '')); });
+    }
+    function done(r) {
       if (gen !== reqGen) return;   // intussen een nieuwere poging
       if (!r.found) {
+        logRows(r.rows);
         showNotice(item, playingNow, r.rows, function () { X.search(item, ctx, open, self, { retry: true }); });
         return;
       }
@@ -236,6 +266,18 @@
       var keys = busyKeys.filter(function (k) { return k !== s.key; });
       open.call(self, c.item, nextCtx(c.ctx, keys));
       if (!s.origin) showBanner(X.banner(origin.name || '', titleOf(item), s.name || ''));
+    }
+    pass(knownBusy, !!opts.retry).then(function (r) {
+      if (gen !== reqGen) return;
+      // vóór de melding: één verse tweede controle (zonder bewaarde stand) van elke server die bezet leek; providers lopen achter
+      var seemsBusy = !r.found && !opts.retry && r.rows.some(function (x) { return x.state === 'busy'; });
+      if (!seemsBusy) return done(r);
+      var known2 = {};
+      ((ctx && ctx.b208Busy) || []).forEach(function (k) { known2[k] = true; });   // door recover als bezet gemarkeerd: niet opnieuw proberen
+      setTimeout(function () {
+        if (gen !== reqGen) return;
+        pass(known2, true).then(done, function () { done(r); });
+      }, X.RECHECK_MS);
     }, function () { /* stil: niets starten, wat speelt blijft spelen */ });
   };
 
