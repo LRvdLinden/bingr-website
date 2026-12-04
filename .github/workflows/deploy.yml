@@ -73,6 +73,8 @@ jobs:
           node tools/test/build218_test.js
           # build 220: titel van een verwijderde server op de andere servers vinden ook met een providerlabel (QZX - Titel; build220_test)
           node tools/test/build220_test.js
+          # build 221: Mijn lijst en Trakt-kijklijst, titels onder elke server-id, Voor jou en Populair met Trakt (build221_test)
+          node tools/test/build221_test.js
           # build 200: alle vertalingen: elke L('...') in web/js moet in alle talen staan (check_strings)
           node tools/check_strings.js
           # build 200: bekeken klopt met wat er nu bestaat en geldt over servers (build200_test)

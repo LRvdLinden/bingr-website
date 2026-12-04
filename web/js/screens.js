@@ -840,6 +840,8 @@
       var kids = B.app.profile && B.app.profile.kids;
       var b = {
         'continue': continueRow, 'mylist': myListRow, 'live': liveRow, 'foryou': forYouRow,
+        // build 221: Populair (Trakt), direct onder Top 10; alleen met Trakt gekoppeld (js/build221.js)
+        'traktPopular': function () { return S.traktPopularRow ? S.traktPopularRow() : null; },
         'top10': function () {
           return [U.row(kids ? L('Top 10 kids series') : L('Top 10 series today'), Lib.top10(lib.series).map(function (s, i) { return top10Card(s, 'series', i); }), 'top10row'),
             U.row(kids ? L('Top 10 kids movies') : L('Top 10 movies today'), Lib.top10(lib.movies).map(function (m, i) { return top10Card(m, 'movie', i); }), 'top10row')];
@@ -980,13 +982,15 @@
     var offDiscover = B.on('discover', function () { if (rows) refreshRows(['mylist', 'upcoming', 'streaming']); });
     // build 140: TMDB-aanbevelingen voor Voor jou binnen, of nieuwe titels gezien (Nieuw op Bingr)
     var offFy = B.on('forYou', function () { if (rows) refreshRows(['foryou']); });
+    // build 221: Trakt-aanbevelingen en -populair zijn binnen, of Mijn lijst is met Trakt bijgewerkt
+    var offTr = B.on('traktRows', function () { if (rows) refreshRows(['foryou', 'traktPopular', 'mylist']); });
     var offSeen = B.on('seen', function () { if (rows) refreshRows(['streaming']); });
     // build 157: Verder kijken op slot of weer open
     var contOn = B.plan.has('continue_watching');
     // build 195: Nieuwe aflevering in Verder kijken (afleveringen van series in Mijn lijst ververst, of tegel weggehaald)
     var offNewEp = B.on('b195', function () { if (rows) refreshRows(['continue']); });
     var offPlan = B.on('plan', function () { if (rows && B.plan.has('continue_watching') !== contOn) { contOn = !contOn; refreshRows(['continue']); } });
-    pg.destroy = function () { fillJob++; offDiscover(); offFy(); offSeen(); offPlan(); offNewEp(); stopHero(); };
+    pg.destroy = function () { fillJob++; offDiscover(); offFy(); offTr(); offSeen(); offPlan(); offNewEp(); stopHero(); };
 
     // MARK: uitgelicht (build 140): vaste roulerende selectie
     var heroEl = null, heroItems = [], heroIdx = 0, heroTimer = null, heroSig = '';
@@ -1056,7 +1060,7 @@
     pg.onData = function () {
       var lk = JSON.stringify(D.homeLayout());
       if (lk !== layoutKey) { layoutKey = lk; render(); return; }
-      refreshRows(Object.keys(blocks).filter(function (k) { return k !== 'top10' && k !== 'categories' && k !== 'browse' && k !== 'discovercats'; }));
+      refreshRows(Object.keys(blocks).filter(function (k) { return k !== 'top10' && k !== 'categories' && k !== 'browse' && k !== 'discovercats' && k !== 'traktPopular'; }));
     };
     pg.onCollections = function () { render(); };
     pg.onEpg = function () { refreshRows(['live']); };
@@ -1813,7 +1817,7 @@
 
     function listButton() {
       // plus / vinkje met animatie; de knop blijft staan (geen drawButtons)
-      return U.plusCheckButton('mylist', L('My List'), D.inSet('myList', listKey), function () { S.toggleMyList(x, type); return D.inSet('myList', listKey); });
+      return U.plusCheckButton('mylist', L('My List'), S.inMyList(x, type), function () { S.toggleMyList(x, type); return S.inMyList(x, type); });
     }
     function collectionButton() {
       var item = S.collItem(x, type);
@@ -1854,7 +1858,7 @@
       var row = h('div.dt-acts', { role: 'group' });
       acts.forEach(function (a) {
         if (a === 'myList') {
-          var on = D.inSet('myList', listKey);
+          var on = S.inMyList(x, type);
           var b = rowBtn(U.plusCheckIcon(on), L('My List'), function () { S.toggleMyList(x, type); drawButtons(); }, { on: on, title: on ? L('In My List') : L('Add to My List') });
           row.appendChild(b);
         } else if (a === 'trailer') {

@@ -24,18 +24,27 @@
   function keyOf(x) { return B.xs ? B.xs.keyOf(x) : D.key(srcId(), x.id); }
   S.keyOf = keyOf;
   /** Sleutels in Mijn lijst voor dit item: de eigen sleutel, en bij een TMDB-titel die op elke server (hoort bij geen server). */
-  function listKeys(x) {
-    if (x.external) return D.setList('myList').filter(function (k) { var i = k.indexOf('|'); return i > 0 && k.slice(i + 1) === String(x.id); });
+  function listKeys(x, type) {
+    var base;
+    if (x.external) base = D.setList('myList').filter(function (k) { var i = k.indexOf('|'); return i > 0 && k.slice(i + 1) === String(x.id); });
     // build 151: tegel uit Mijn lijst die voor meer servers staat (samengevoegd): alle sleutels die er nog in staan
-    return [keyOf(x)].concat(x._listAlso || []).filter(function (k, i, all) { return all.indexOf(k) === i && D.inSet('myList', k); });
+    else base = [keyOf(x)].concat(x._listAlso || []).filter(function (k, i, all) { return all.indexOf(k) === i && D.inSet('myList', k); });
+    // build 221: dezelfde titel onder een andere server-id of als tmdb-sleutel (bijvoorbeeld via Bingr Track of Ontdekken) telt mee
+    if (B.b221 && B.b221.sameTitleKeys) {
+      var more = [];
+      try { more = B.b221.sameTitleKeys(x, type); } catch (e) { more = []; }
+      more.forEach(function (k) { if (base.indexOf(k) < 0) base.push(k); });
+    }
+    return base;
   }
-  S.inMyList = function (x) { return listKeys(x).length > 0; };
+  S.inMyList = function (x, type) { return listKeys(x, type).length > 0; };
   S.toggleMyList = function (x, type) {
-    var keys = listKeys(x);
+    var keys = listKeys(x, type);
     var on = !keys.length;
     if (on) D.toggleSet('myList', keyOf(x), true);
     else keys.forEach(function (k) { D.toggleSet('myList', k, false); });
     if (isMain() && B.trakt.isLoggedIn()) B.trakt.setWatchlist(x, type === 'series', on);
+    if (B.b221 && B.b221.syncSoon) B.b221.syncSoon(800); // build 221: direct synchroniseren met de Trakt-kijklijst
     U.toast(on ? L('Added to My List') : L('Removed from My List'));
   };
   /** Film (on)bekeken: lokaal per profiel en, als Trakt gekoppeld is, ook daar (zoals toggleWatchedMovie op iOS). */
@@ -298,6 +307,7 @@
     return out.sort(function (a, b) { return b.w - a.w; }).slice(0, 15);
   }
   /** Al gezien/bezig/uitgekeken door dit profiel? */
+  S.forYouDone = function (type, x) { return done(type, x); }; // build 221: ook voor de Trakt-rijen
   function done(type, x) {
     if (D.progress(x.id)) return true;
     if (type === 'movie') return S.movieWatched(x);
