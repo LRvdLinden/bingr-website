@@ -216,7 +216,7 @@
 /* homepage: alleen wat hier hoort; gedeelde stijl staat in assets/css/site.css */
 /* hero */
 .hero{position:relative;min-height:min(100svh,980px);display:flex;align-items:center;padding:130px 0 70px;overflow:hidden;isolation:isolate}
-/* A1: schuine wand van covers (verzonnen titels, assets/img/covers; kolommen maakt assets/js/home-anim.js) die eindeloos omhoog loopt */
+/* A1: schuine wand van covers (echte covers van de week uit splash-covers, terugval verzonnen titels in assets/img/covers; kolommen maakt assets/js/home-anim.js) die eindeloos omhoog loopt */
 .wall{position:absolute;top:-34%;bottom:-34%;left:-14%;right:-14%;z-index:-2;display:flex;align-items:flex-start;gap:18px;transform:rotate(-12deg);transform-origin:center;animation:wallIn 1.4s ease-out both}
 .wall .col{flex:none;width:clamp(150px,12.5vw,200px);display:flex;flex-direction:column;gap:18px;padding-bottom:18px;animation:up var(--t,70s) linear infinite;will-change:transform}
 .wall .col:nth-child(even){margin-top:-150px}
@@ -845,7 +845,7 @@ const nav = document.getElementById('nav');
 const onScroll = () => nav.classList.toggle('scrolled', scrollY > 20);
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
 </script>
-<script src="assets/js/home-anim.js?v=169"></script>
+<script src="assets/js/home-anim.js?v=221"></script>
 <script src="assets/js/site.js?v=111" data-nav-only></script>
 <script src="assets/js/releases.js?v=1" defer></script>
 <script src="assets/js/userbtn.js?v=197" data-base=""></script>
