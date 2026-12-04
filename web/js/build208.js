@@ -23,6 +23,7 @@
   X.TIMEOUT_MS = 4000;   // maximaal wachten op user_info
   X.BANNER_MS = 6000;
   X.RECENT_MS = 60000;   // een net gestopte of vervangen eigen stream telt zo lang niet mee (providers laten active_cons 30-60 s achterlopen)
+  X.WATCH_TIMEOUT_MS = 3000;   // list_streams: korte time-out
   X.RECHECK_MS = 3000;   // vóór "Alle streams bezet": nog één verse controle na zo lang
 
   // MARK: pure logica
@@ -82,8 +83,25 @@
   };
 
   /** Tekst van de melding "Alle streams bezet": {title, text, rows: [{name, label, state}]}. */
-  X.notice = function (title, playing, rows) {
+  X.WATCH_FRESH_MS = 90000;   // last_ping ouder dan dit: stream telt bij Bingr niet meer mee, dus niet tonen
+
+  /** Regels "<profiel> op <apparaat> kijkt <titel>" uit list_streams (parseStreams van account.js); eigen apparaat = "dit apparaat"; oude pings weggelaten. */
+  X.watchLines = function (streams, now) {
+    return (streams || []).filter(function (s) {
+      return s && !(s.lastSeen && now - (s.lastSeen instanceof Date ? s.lastSeen.getTime() : Number(s.lastSeen)) > X.WATCH_FRESH_MS);
+    }).map(function (s) {
+      return L('%@ on %@ is watching %@', s.profileName || '?', s.current ? L('this device') : (s.deviceName || '?'), s.title || '?');
+    });
+  };
+
+  X.notice = function (title, playing, rows, streams) {
+    var watching = null;
+    if (Array.isArray(streams)) {
+      watching = X.watchLines(streams, Date.now());
+      if (!watching.length) watching = [L('No other device on your account is watching. Your provider still reports the connection as busy (it may be another account or an app outside Bingr).')];
+    }
     return {
+      watching: watching,
       title: L('All streams busy'),
       text: playing ? L('There is no free stream on any of your servers for %@. What you are already watching keeps playing.', title)
         : L('There is no free stream on any of your servers for %@. Try again later.', title),
@@ -217,11 +235,21 @@
     if (t && fs && !fs.contains(t)) fs.appendChild(t);
   }
 
-  function showNotice(item, playing, rows, again) {
-    var n = X.notice(titleOf(item), playing, rows);
-    var list = h('div.b208-list', { role: 'list' }, n.rows.map(function (r) {
+  /** Wie kijkt er op dit account (list_streams): lijst, of null (Gratis, fout of te traag: stil negeren). */
+  X.fetchWatchers = function () {
+    var A = B.account;
+    if (!A || !A.listStreams) return Promise.resolve(null);
+    var t = new Promise(function (res) { setTimeout(function () { res(null); }, X.WATCH_TIMEOUT_MS); });
+    return Promise.race([Promise.resolve().then(function () { return A.listStreams(); }).then(function (r) { return r && Array.isArray(r.streams) ? r.streams : null; }, function () { return null; }), t]);
+  };
+
+  function showNotice(item, playing, rows, again, streams) {
+    var n = X.notice(titleOf(item), playing, rows, streams);
+    var kids = n.rows.map(function (r) {
       return h('div.b208-row.' + r.state, { role: 'listitem' }, [h('span.b208-name', r.name || ''), h('span.b208-state', r.label)]);
-    }));
+    });
+    if (n.watching) n.watching.forEach(function (t) { kids.push(h('div.b208-watch', { role: 'listitem' }, t)); });
+    var list = h('div.b208-list', { role: 'list' }, kids);
     var dlg = U.modal({ title: n.title, text: n.text, body: list, cls: 'b208-dlg',
       buttons: [{ label: L('Try again'), primary: true, icon: 'replay', fn: again }, { label: L('Close'), primary: false }] });
     var fs = document.fullscreenElement || document.webkitFullscreenElement;
@@ -259,7 +287,12 @@
       if (gen !== reqGen) return;   // intussen een nieuwere poging
       if (!r.found) {
         logRows(r.rows);
-        showNotice(item, playingNow, r.rows, function () { X.search(item, ctx, open, self, { retry: true }); });
+        // na de tweede controle: wie kijkt er op dit account (fouten stil negeren)
+        X.fetchWatchers().then(function (streams) {
+          if (gen !== reqGen) return;
+          if (streams && B.log) X.watchLines(streams, Date.now()).forEach(function (t) { B.log('stream', t); });
+          showNotice(item, playingNow, r.rows, function () { X.search(item, ctx, open, self, { retry: true }); }, streams);
+        });
         return;
       }
       var s = r.found.server, c = r.found.candidate;

@@ -106,8 +106,22 @@ const X = B.b208;
   eq(X.notice('X', true, []).title, 'All streams busy');
   B.lang = 'nl';
 
+  // MARK: wie kijkt er (list_streams) onder de serverrijen
+  const t0 = Date.now();
+  const st = (o) => Object.assign({ profileName: 'Anne', deviceName: 'Woonkamer-TV', title: 'NPO 1', current: false, lastSeen: new Date(t0 - 10000) }, o);
+  eq(X.watchLines([st({}), st({ current: true, profileName: 'Bas', title: 'Film' }), st({ deviceName: 'Oud', lastSeen: new Date(t0 - 100000) }), st({ deviceName: 'Zonder ping', lastSeen: null })], t0),
+    ['Anne op Woonkamer-TV kijkt NPO 1', 'Bas op dit apparaat kijkt Film', 'Anne op Zonder ping kijkt NPO 1'], 'eigen apparaat = dit apparaat, ping ouder dan 90 s weg');
+  eq(X.notice('T', false, [], undefined).watching, null, 'zonder list_streams geen extra regels');
+  eq(X.notice('T', false, [], [st({})]).watching, ['Anne op Woonkamer-TV kijkt NPO 1']);
+  eq(X.notice('T', false, [], []).watching, ['Geen ander apparaat van je account kijkt. De provider meldt toch dat de verbinding bezet is (het kan een ander account of een app van buiten Bingr zijn).'], 'lege lijst');
+  eq(X.notice('T', false, [], [st({ lastSeen: new Date(t0 - 200000) })]).watching.length, 1, 'alles verouderd = lege-lijsttekst');
+  B.lang = 'en';
+  eq(X.watchLines([st({ current: true })], t0), ['Anne on this device is watching NPO 1']);
+  eq(X.notice('T', false, [], []).watching, ['No other device on your account is watching. Your provider still reports the connection as busy (it may be another account or an app outside Bingr).']);
+  B.lang = 'nl';
+
   // MARK: alle talen hebben alle teksten
-  const keys = ['busy %@/%@', 'All streams busy', 'There is no free stream on any of your servers for %@. What you are already watching keeps playing.',
+  const keys = ['%@ on %@ is watching %@', 'this device', 'No other device on your account is watching. Your provider still reports the connection as busy (it may be another account or an app outside Bingr).', 'busy %@/%@', 'All streams busy', 'There is no free stream on any of your servers for %@. What you are already watching keeps playing.',
     'There is no free stream on any of your servers for %@. Try again later.', 'busy', 'not available', '%@ is busy. Bingr is now playing %@ via %@.'];
   for (const lg of ['ar', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'tr', 'zh-Hans']) {
     for (const k of keys) {
@@ -125,7 +139,7 @@ const X = B.b208;
   B.lib = { source: SA, backupChannels: () => Promise.resolve([{ source: SB, name: 'NPO 1', url: 'u-b', channel: { id: 'b1', name: 'NPO 1', streamURL: 'u-b' } }, { source: SC, name: 'NPO 1', url: 'u-c', channel: { id: 'c1', name: 'NPO 1', streamURL: 'u-c' } }]), resolveBackup: (h) => Promise.resolve(h.url) };
   B.xs = { orderedSources: () => [SA, SB, SC], alternatives: () => [] };
   const toasts = [], modals = [];
-  B.ui = { h: () => ({}), toast: (t) => toasts.push(t), modal: (o) => { modals.push(o); return { layer: null }; } };
+  B.ui = { h: (tag, attrs, kids) => ({ tag, attrs, kids: Array.isArray(attrs) ? attrs : (kids || []) }), toast: (t) => toasts.push(t), modal: (o) => { modals.push(o); return { layer: null }; } };
   const cache = {};
   const keyOf = (s) => 'srv-' + s.id;
   B.providers = { providerLimit: {
@@ -251,6 +265,29 @@ const X = B.b208;
   eq(opened.length, 0); eq(modals.length, 1, 'melding na de tweede controle');
   const labels = modals[0].body ? null : null; void labels;
   eq(logs.filter((l) => /bezet/.test(l)).length >= 3, true, 'B.log met bezet per server'); eq(logs.some((l) => /Server A 1\/1/.test(l)), true, 'B.log met aantallen');
+  eq(modals[0].body.kids.filter((k) => k.attrs && /b208-watch/.test(k.tag)).length, 0, 'zonder account geen regels over wie kijkt');
+
+  // 13. met list_streams: regels onder de serverrijen; fouten, Gratis (locked) en time-out stil negeren
+  const watchRows = (m) => m.body.kids.filter((k) => /b208-watch/.test(k.tag)).map((k) => k.kids);
+  async function bezet(listStreams) {
+    modals.length = 0; opened.length = 0; Object.keys(cache).forEach((k) => delete cache[k]);
+    B.account = { listStreams }; B.b208.WATCH_TIMEOUT_MS = 5;
+    B.player.open(itemA, {});
+    for (let i = 0; i < 9; i++) await tick();
+    return modals[0];
+  }
+  let md = await bezet(() => Promise.resolve({ limit: 3, streams: [{ deviceName: 'Woonkamer-TV', profileName: 'Anne', title: 'NPO 1', current: false, lastSeen: new Date() }, { deviceName: 'Oud', profileName: 'Bas', title: 'X', lastSeen: new Date(Date.now() - 120000) }] }));
+  eq(md.body.kids.length, 3 + 1, 'drie serverrijen en een regel over wie kijkt');
+  eq(watchRows(md), ['Anne op Woonkamer-TV kijkt NPO 1'], 'regel onder de serverrijen');
+  md = await bezet(() => Promise.resolve({ limit: 3, streams: [] }));
+  eq(watchRows(md).length, 1); eq(watchRows(md)[0].indexOf('Geen ander apparaat van je account kijkt') === 0, true, 'lege lijst: uitleg');
+  md = await bezet(() => Promise.resolve({ locked: true }));
+  eq(watchRows(md).length, 0, 'Gratis (locked): niets extra');
+  md = await bezet(() => Promise.reject(new Error('x')));
+  eq(!!md && watchRows(md).length === 0, true, 'fout: melding zonder extra regels');
+  md = await bezet(() => new Promise(() => {}));
+  eq(!!md && watchRows(md).length === 0, true, 'time-out: melding zonder extra regels');
+  delete B.account;
   B.log = oldLog; B.providers.providerLimit.status = baseStatus;
 
   console.log('build208_test: ' + n + ' controles geslaagd');

@@ -1828,3 +1828,4 @@ mark.b176-hit { background: color-mix(in srgb, var(--accent, #E50914) 45%, trans
 .b208-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .b208-state { flex: none; font-size: 13px; color: #ff9f6b; }
 .b208-row.unavailable .b208-state { color: #9a9a9a; }
+.b208-watch { padding: 4px 12px; font-size: 14px; color: #c9c9c9; }
