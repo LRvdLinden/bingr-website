@@ -204,4 +204,8 @@ assert.ok(X.allowed({ servers: 1, strict: false, enabled: true }));
   const ui = fs.readFileSync(path.join(WEB, 'build226ui.js'), 'utf8');
   assert.ok(/B\.titleLink\.sharePayload\(d\)/.test(ui) && /R\.go\('\/home', true\)/.test(ui), 'deelknop en stil naar Home bij onbekend item');
 }
+{
+  const css = fs.readFileSync(path.join(WEB, '..', 'css', 'web.css'), 'utf8');
+  ['row', 'chip', 'lv', 'pop'].forEach((n) => assert.ok(new RegExp('\\.btv-l-' + n + ' \\{ height: 1\\.04em').test(css), 'logo ' + n + ' even hoog als de tekst (cap-height)'));
+}
 console.log('build226_test: ok');

@@ -1837,10 +1837,10 @@ mark.b176-hit { background: color-mix(in srgb, var(--accent, #E50914) 45%, trans
 
 /* build 226: BingrTV (logo in de categoriebalk, serie-kaart en detailpagina, watermerk in de speler) */
 .btv-logo { display: block; width: auto; height: 20px; max-width: 100%; user-select: none; -webkit-user-drag: none; }
-.btv-l-lv { height: 18px; align-self: center; }
-.btv-l-pop { height: 18px; }
-.btv-l-row { height: 26px; }
-.btv-l-chip { height: 18px; }
+.btv-l-lv { height: 1.04em; align-self: center; }
+.btv-l-pop { height: 1.04em; }
+.btv-l-row { height: 1.04em; } /* cap-height van het woordmerk (69% van de hoogte) = die van de rijtitel (≈72% van de lettergrootte) */
+.btv-l-chip { height: 1.04em; }
 .btv-l-st { height: 14px; }
 .btv-l-hero { height: 28px; margin-bottom: 14px; }
 .chip.chip-btv { display: inline-flex; align-items: center; background: #000; border-color: #ffffff59; padding: 8px 16px; }
