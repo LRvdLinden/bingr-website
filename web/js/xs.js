@@ -866,7 +866,9 @@
   function storeLib(src, lib) {
     lib.epg = lib.epg || {};
     lib.wkv = 154; // build 154: titels met de opschoning van build 154 (migratie van gezien)
+    if (B.b225) B.b225.begin(src.id);   // build 225: vingerafdruk pas na het bewaren
     var sv = B.idb.setBig('lib:' + src.id, { at: Date.now(), lib: lib }, 'lib', 'arrays'); // build 147: in stukken
+    if (B.b225) B.b225.commit(src.id, lib._hash, sv);
     // build 148: fasen van het bijwerken (diagnose): bewaren hier, indexen en toepassen in put()
     if (lib._upd) lib._upd.saved = lib._upd.time('save', sv);
     B.idb.set('chan:' + src.id, lib.channels.map(function (x) { return { name: x.name, epgID: x.epgID, streamURL: x.streamURL, stalkerCmd: x.stalkerCmd || null }; }));
@@ -1721,13 +1723,26 @@
   }
   X.showProgress = progressToast;
   /** Andere (niet-actieve) server opnieuw ophalen, ook als de cache vers is; gids opnieuw als die al gebruikt werd. */
-  function refreshOther(src) {
+  // build 225: check = automatisch bijwerken; dan wordt een gelijke download (vingerafdruk) niet opnieuw verwerkt. Uitkomst
+  // 'same' = niets veranderd (wel de gids), true = bijgewerkt, false = mislukt.
+  function refreshOther(src, check) {
     var lid = lower(src.id);
     var before = loading[lid] ? loading[lid].catch(B.noop) : Promise.resolve();
     var p = before.then(function () {
-      return withTimeout(Lib.fetchLibrary(src), REFRESH_TIMEOUT);
+      return withTimeout(Lib.fetchLibrary(src, !!(check && cats[lid] && cats[lid].raw)), REFRESH_TIMEOUT);
     }).then(function (lib) {
       var old = cats[lid];
+      if (lib.unchanged) {
+        delete failed[lid];
+        if (old && lib.epgURL) old.raw.epgURL = lib.epgURL;
+        if (old && (old.epg || epgWanted[lid]) && lib.epgURL && !B.media.isMediaServer(src.kind)) {
+          var c0 = old;
+          return withTimeout(Lib.fetchEpg(src, old.raw, true), REFRESH_TIMEOUT).then(function (epg) {
+            if (cats[lid] === c0 && epg && Object.keys(epg).length) { c0.epg = epg; c0.epgFresh = true; c0.epgAsked = true; B.emit('epg'); }
+          }, B.noop).then(function () { return 'same'; });
+        }
+        return 'same';
+      }
       if (Lib.noteSeen) Lib.noteSeen(src, old ? old.raw : null, lib);
       storeLib(src, lib);
       put(src, lib, Date.now());
@@ -1769,6 +1784,7 @@
     var others = orderedSources().filter(function (s) { return s && usable(s) && wanted(s) && !(Lib.source && lower(s.id) === lower(Lib.source.id)); });
     var list = (act ? [act] : []).concat(others);
     var result = { ok: [], failed: [] };
+    var anyChanged = !bg;   // build 225: handmatig = altijd alles opnieuw; automatisch = alleen als een catalogus echt anders was
     if (!list.length) return Promise.resolve(result);
     refreshState = { total: list.length, step: 0, cur: null, quiet: quiet };
     B.emit('xsRefresh');
@@ -1789,27 +1805,33 @@
         if (!go) return;
         begin(act);
         // automatisch (build 140): de actieve server op de achtergrond verversen, de bibliotheek blijft intussen staan
-        var run1 = bg ? function (resolve) { Lib.refresh(act, null, { onLib: resolve }); } : function (resolve) { Lib.select(act, true, { onLib: resolve }); };
+        var o1 = { auto: bg };
+        var run1 = bg ? function (resolve) { o1.onLib = resolve; Lib.refresh(act, null, o1); } : function (resolve) { Lib.select(act, true, { onLib: resolve }); };
         return withTimeout(new Promise(run1), ACTIVE_TIMEOUT)
-          .then(function (ok) { (ok === false ? result.failed : result.ok).push(act); }, function () { result.failed.push(act); });
+          .then(function (ok) { (ok === false ? result.failed : result.ok).push(act); if (!o1.unchanged) anyChanged = true; }, function () { result.failed.push(act); anyChanged = true; });
       });
     }
     others.forEach(function (src) {
       chain = chain.then(idle).then(function (go) {
         if (!go || !D.sourceById(src.id)) return; // gestopt of intussen verwijderd
         begin(src);
-        return refreshOther(src).then(function (ok) { (ok ? result.ok : result.failed).push(src); });
+        return refreshOther(src, bg).then(function (ok) { (ok ? result.ok : result.failed).push(src); if (ok !== 'same') anyChanged = true; });
       });
     });
     refreshing = chain.then(function () {
       refreshState.cur = null;
+      // build 225: niets veranderd (alle downloads gelijk aan de vorige keer): geen nieuw zoekwerk, niets opnieuw tekenen
+      if (!anyChanged) return;
       // opnieuw zoeken naar wat ontbrak of verdween, met de nieuwe catalogi; daarna meta/remap uploaden
       searched = {};
       return (running && runP ? runP.catch(B.noop) : Promise.resolve()).then(function () { return run(); }).catch(B.noop).then(function () { return X.flush(); }).catch(B.noop);
     }).then(function () {
       refreshing = null; refreshState = null;
-      X.version++; // slimme collecties en tegels opnieuw (Lib.collectionItems cachet per X.version)
-      B.emit('xsCatalog'); B.emit('profileData'); B.emit('xsRefresh');
+      if (anyChanged) {
+        X.version++; // slimme collecties en tegels opnieuw (Lib.collectionItems cachet per X.version)
+        B.emit('xsCatalog'); B.emit('profileData');
+      }
+      B.emit('xsRefresh');
       var names = result.failed.map(quoteName).join(', ');
       B.store.set('xs.lastAutoRefresh', Date.now());
       if (quiet || stale()) { B.log('bijgewerkt', result.ok.length, 'gelukt,', result.failed.length, 'mislukt'); }

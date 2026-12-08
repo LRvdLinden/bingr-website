@@ -384,7 +384,7 @@
       return A.putSources(list, main).then(function (at) {
         applySources({ sources: list, mainSourceID: main, updatedAt: at });
         if (lower(B.store.get('activeSource', '')) === lower(id)) B.store.del('activeSource');
-        B.idb.delBig('lib:' + id); B.idb.delBig('epg:' + id); B.idb.del('chan:' + id);
+        B.idb.delBig('lib:' + id); B.idb.delBig('epg:' + id); B.idb.del('chan:' + id); B.idb.del('libhash:' + id);
       });
     });
   };

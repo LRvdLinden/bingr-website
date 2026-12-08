@@ -275,6 +275,14 @@
     return B.getJSON(this.api(action), null, 120000).then(function (j) { return { list: items(j), failed: false }; },
       function (e) { return { list: [], failed: true, error: errCode(e) }; });
   };
+  /** build 225: zoals listStatus, met ook de tekst van het antwoord (voor de vingerafdruk van de categorieën; klein). */
+  Xtream.prototype.listStatusHashed = function (action) {
+    return B.http(this.api(action), { timeout: 120000 }).then(function (r) {
+      if (r.status < 200 || r.status >= 300) throw B.httpError(r);
+      if (r.json == null) throw new B.NetError('bad_json');
+      return { list: items(r.json), failed: false, text: typeof r.text === 'string' ? r.text : null };
+    }).catch(function (e) { return { list: [], failed: true, error: errCode(e) }; });
+  };
   function catMap(cats, other) {
     var m = {};
     cats.forEach(function (c) { var id = B.str(c && c.category_id); if (id != null && !B.has(m, id)) m[id] = c.category_name || other; });
@@ -356,8 +364,13 @@
     // build 149: van verborgen items alleen een compacte rij voor het zoeken (id, naam, afbeelding, categorie[, extensie])
     var K_LIVE = ['stream_id', 'name', 'stream_icon', 'category_id'], K_VOD = ['stream_id', 'name', 'stream_icon', 'category_id', 'container_extension'],
       K_SER = ['series_id', 'name', 'cover', 'category_id'];
-    function catsThenList(catAction, listAction, fields, keep) {
-      var cp = self.listStatus(catAction);
+    // build 225: ophalen en verwerken zijn gesplitst. fetchPart haalt categorieën en lijst op en rekent de vingerafdruk uit
+    // (SHA-256, B.b225); parsePart leest de lijst (Worker). Is alles gelijk aan de vorige geslaagde import (opts.prev) en
+    // is er een bewaarde catalogus, dan wordt niets gelezen of omgezet (opts.prev is er alleen dan, zie library.js).
+    var B25 = B.b225 || null, prev = B25 && opts.prev ? opts.prev : null;
+    var cfgP = B25 ? B25.configHash([base, u, p, ext]) : Promise.resolve(null);
+    function fetchPart(kind, catAction, listAction) {
+      var cp = B25 ? self.listStatusHashed(catAction) : self.listStatus(catAction);
       var tp = B.http(self.api(listAction), { timeout: 120000, noJSON: true }).then(function (r) {
         if (r.status < 200 || r.status >= 300) return { e: B.httpError(r) };
         var t = r.text; r.text = '';
@@ -370,27 +383,69 @@
           Object.keys(cm).forEach(function (id) { if (hiddenFn(cm[id])) skip[id] = true; });
         }
         return tp.then(function (x) {
-          if (x.e) throw x.e;
-          var t = x.t; x.t = null;
-          return B.parsePicked(t, { fields: fields, cat: 'category_id', skip: skip, keep: skip ? keep : null });
-        }).then(function (r) {
-          var sk = {};
-          Object.keys(r.skipped || {}).forEach(function (id) { var g = cm[id] || other; sk[g] = (sk[g] || 0) + r.skipped[id]; });
-          // compacte rij: categorie-id → naam (de kolom op index 3)
-          var hid = r.hidden || [];
-          for (var hi = 0; hi < hid.length; hi++) hid[hi][3] = cm[hid[hi][3] == null ? '' : String(hid[hi][3])] || other;
-          return { map: cm, list: { list: r.list, failed: false, skipped: sk, hidden: hid } };
-        }, function (e) { return { map: cm, list: { list: [], failed: true, error: errCode(e), skipped: {} } }; });
+          var part = { kind: kind, cm: cm, skip: skip, x: x, same: false, hash: null };
+          if (!B25 || x.e || rc.failed || rc.text == null) return part;
+          // de hash van de tekst rekent door terwijl de lijst al gelezen wordt (alleen met een vorig record wachten we erop)
+          var hp = B25.partHash(rc.text, x.t, B25.signature(skip));
+          if (!prev) { part.hashP = hp; return part; }
+          return Promise.all([hp, cfgP]).then(function (r) {
+            part.hash = r[0];
+            part.same = !!(r[0] && r[1] && prev.v === B25.VERSION && prev.cfg === r[1] && B25.samePart(prev.k && prev.k[kind], r[0]));
+            return part;
+          });
+        });
       });
     }
-    var main = Promise.all([catsThenList('get_live_categories', 'get_live_streams', F_LIVE, K_LIVE), catsThenList('get_vod_categories', 'get_vod_streams', F_VOD, K_VOD)]);
-    var ser = catsThenList('get_series_categories', 'get_series', F_SER, K_SER);
+    function parsePart(part, fields, keep) {
+      var cm = part.cm, skip = part.skip;
+      return Promise.resolve().then(function () {
+        if (part.x.e) throw part.x.e;
+        var t = part.x.t; part.x.t = null;
+        return B.parsePicked(t, { fields: fields, cat: 'category_id', skip: skip, keep: skip ? keep : null });
+      }).then(function (r) {
+        var sk = {};
+        Object.keys(r.skipped || {}).forEach(function (id) { var g = cm[id] || other; sk[g] = (sk[g] || 0) + r.skipped[id]; });
+        // compacte rij: categorie-id → naam (de kolom op index 3)
+        var hid = r.hidden || [];
+        for (var hi = 0; hi < hid.length; hi++) hid[hi][3] = cm[hid[hi][3] == null ? '' : String(hid[hi][3])] || other;
+        return { map: cm, list: { list: r.list, failed: false, skipped: sk, hidden: hid } };
+      }, function (e) { return { map: cm, list: { list: [], failed: true, error: errCode(e), skipped: {} } }; }).then(function (r) {
+        return Promise.resolve(part.hashP || part.hash).then(function (h) { r.hash = h || null; return r; });
+      });
+    }
+    // Is alles gelijk? Pas bekend als alle drie de soorten binnen zijn; één die afwijkt (of mislukt) beslist meteen "nee"
+    // zodat het lezen zonder wachten begint. Blijven zenders en films gelijk en komen de series niet binnen, dan na LATE_MS ook "nee".
+    var verdictOn, verdict = new Promise(function (r) { verdictOn = r; }), got = {}, nGot = 0, holdTimedOut = false;
+    function note(part) {
+      got[part.kind] = part; nGot++;
+      if (!part.same) verdictOn(false);
+      else if (nGot === 3) verdictOn(true);
+      else if (got.live && got.movie && got.live.same && got.movie.same && !got.series) {
+        setTimeout(function () { if (!got.series) holdTimedOut = true; verdictOn(false); }, LATE_MS);
+      }
+    }
+    function run(kind, catAction, listAction, fields, keep) {
+      return fetchPart(kind, catAction, listAction).then(function (part) {
+        note(part);
+        if (!part.same) return parsePart(part, fields, keep);
+        return verdict.then(function (v) { return v ? { skip: true, part: part } : parsePart(part, fields, keep); });
+      });
+    }
+    var main = Promise.all([run('live', 'get_live_categories', 'get_live_streams', F_LIVE, K_LIVE), run('movie', 'get_vod_categories', 'get_vod_streams', F_VOD, K_VOD)]);
+    var ser = run('series', 'get_series_categories', 'get_series', F_SER, K_SER);
     var late = false;
     var serOrLate = main.then(function () {
-      return Promise.race([ser, new Promise(function (r) { setTimeout(function () { r(null); }, LATE_MS); })]);
+      return Promise.race([ser, new Promise(function (r) { setTimeout(function () { r(null); }, holdTimedOut ? 0 : LATE_MS); })]);
     });
     return Promise.all([main, serOrLate]).then(function (x) {
       var lv = x[0][0], vv = x[0][1], rs = x[1];
+      // build 225: alles gelijk aan de vorige import: niets omzetten, de aanroeper laat de bewaarde catalogus staan
+      if (lv.skip && vv.skip && rs && rs.skip) { lv.part.x.t = vv.part.x.t = rs.part.x.t = null; return cfgP.then(function () { return { unchanged: true, hash: prev }; }); }
+      // een soort die bleef staan terwijl een andere afweek (kan niet voorkomen; vangnet): alsnog lezen
+      var fix = [[lv, F_LIVE, K_LIVE], [vv, F_VOD, K_VOD], [rs, F_SER, K_SER]].map(function (a) { return a[0] && a[0].skip ? parsePart(a[0].part, a[1], a[2]) : a[0]; });
+      return Promise.all(fix).then(function (y) { return build(y[0], y[1], y[2]); });
+    });
+    function build(lv, vv, rs) {
       var lib = { channels: [], movies: [], series: [], epg: {}, fetch: {}, skipped: { live: lv.list.skipped, movie: vv.list.skipped, series: {} } };
       // build 149: zoekindex van de verborgen categorieën (compacte rijen; setBig bewaart ze in stukken)
       lib.hiddenLive = lv.list.hidden || []; lib.hiddenMovies = vv.list.hidden || []; lib.hiddenSeries = [];
@@ -411,12 +466,22 @@
       }).then(function () {
         if (late && opts.onLateSeries) {
           ser.then(function (rs2) {
+            if (!rs2 || rs2.skip) return;
             return mapSeries(rs2.list, rs2.map).then(function (se) { opts.onLateSeries(se, status(rs2.list, se.length), rs2.list.skipped); });
           }).catch(B.noop);
         }
+        // build 225: vingerafdruk van deze import, alleen als alles gelukt is (geen mislukte lijst, series op tijd); onzichtbaar
+        // aan de lijst (niet bewaard), de aanroeper bewaart hem pas na het bewaren van de catalogus (B.b225.commit)
+        if (B25 && !late && rs && !lv.list.failed && !vv.list.failed && !rs.list.failed && lv.hash && vv.hash && rs.hash) {
+          return cfgP.then(function (cfg) {
+            var rec = B25.makeRecord(cfg, { live: lv.hash, movie: vv.hash, series: rs.hash });
+            if (rec) try { Object.defineProperty(lib, '_hash', { value: rec, enumerable: false, configurable: true }); } catch (e) { /* stil */ }
+            return lib;
+          });
+        }
         return lib;
       });
-    });
+    }
   };
   /** Afleveringen per seizoen: {"1": [...]} of een lijst met lijsten (zoals episodeGroups op Android). */
   function episodeGroups(info) {

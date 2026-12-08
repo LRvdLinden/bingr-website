@@ -649,15 +649,19 @@
   }
   // build 148: elk bijwerken met fasen (B.diag.update): fetch en parse hier; index, apply en save bij wie de lijst gebruikt
   // (Lib.refresh, xs.js). De tracker hangt onzichtbaar aan de lijst (lib._upd, niet bewaard).
-  function fetchLibrary(src) {
+  // build 225: check = er staat al een bewaarde catalogus van deze server; dan wordt de vorige vingerafdruk meegegeven en
+  // levert een gelijke download {unchanged: true} op (niets verwerkt, niets om te bewaren of te tekenen).
+  function fetchLibrary(src, check) {
     var tr = B.diag && B.diag.update ? B.diag.update(src) : null;
-    return fetchLibraryNow(src, tr).then(function (lib) {
+    var prevP = check && B.b225 && src.kind === 'Xtream Codes' ? B.b225.load(src.id) : Promise.resolve(null);
+    return prevP.then(function (prev) { return fetchLibraryNow(src, tr, prev); }).then(function (lib) {
+      if (lib.unchanged) { noteUnchanged(src); if (tr) tr.end('ok'); return lib; }
       noteFetch(src, lib, null);
       if (tr) { tr.close(); try { Object.defineProperty(lib, '_upd', { value: tr, enumerable: false, configurable: true }); } catch (e) { /* stil */ } }
       return lib;
     }, function (e) { noteFetch(src, null, e); if (tr) tr.end('failed'); throw e; });
   }
-  function fetchLibraryNow(src, tr) {
+  function fetchLibraryNow(src, tr, prev) {
     var phase = function (c) { if (tr) tr.phase(c); };
     var kind = src.kind;
     var pw = D.secret(src, 'password');
@@ -674,7 +678,7 @@
     }
     if (kind === 'Xtream Codes') {
       var x = new P.Xtream(src, pw);
-      return x.authenticate().then(function () { return x.library({ onPhase: phase, hidden: hiddenTest(context(src)), onLateSeries: function (se, st, sk) { lateSeries(src, se, st, sk); } }); }).then(function (lib) {
+      return x.authenticate().then(function () { return x.library({ onPhase: phase, prev: prev, hidden: hiddenTest(context(src)), onLateSeries: function (se, st, sk) { lateSeries(src, se, st, sk); } }); }).then(function (lib) {
         lib.epgURL = P.urlValue(src.epgURL) || x.xmltvURL();
         return lib;
       });
@@ -739,6 +743,13 @@
     Lib.catchupSummary[lid] = v;
     B.store.set('diag.catchup', Lib.catchupSummary);
   };
+  /** build 225: gelijke download: de uitkomst per soort blijft zoals ze was, alleen het tijdstip van het ophalen wordt bijgewerkt. */
+  function noteUnchanged(src) {
+    var rec = Lib.fetchStatus[String(src.id).toLowerCase()];
+    if (!rec) return;
+    rec.at = Date.now();
+    B.store.set('diag.fetch', Lib.fetchStatus);
+  }
   Lib.noteFetch = noteFetch;
   /** Series die na de rest binnenkwamen (Xtream, trage provider): in de bibliotheek, de cache en de diagnose. */
   function lateSeries(src, series, st, sk) {
@@ -748,6 +759,7 @@
     if (!(Lib.source && String(Lib.source.id).toLowerCase() === lid) || !series.length) return;
     Lib.raw.series = series;
     if (sk) { Lib.raw.skipped = Lib.raw.skipped || {}; Lib.raw.skipped.series = sk; }
+    if (B.b225) B.b225.drop(src.id);   // build 225: de catalogus is veranderd zonder nieuwe vingerafdruk
     B.idb.setBig('lib:' + src.id, { at: Date.now(), lib: Lib.raw }, 'lib', 'arrays');
     Lib.applyFilters(true);
   }
@@ -868,7 +880,7 @@
   };
 
   /** build 128: bibliotheek van een willekeurige server ophalen (catalogi van andere servers, xs.js). */
-  Lib.fetchLibrary = function (src) { return fetchLibrary(src); };
+  Lib.fetchLibrary = function (src, check) { return fetchLibrary(src, check); };
   /**
    * Server kiezen en laden: eerst de cache (meteen zichtbaar), daarna verversen als hij oud is.
    * build 130: opts.onLib(ok) zodra de bibliotheek binnen is (true), mislukt (false) of ingehaald door een andere keuze
@@ -915,28 +927,80 @@
     });
   };
   function libDone(opts, ok) { if (opts && opts.onLib) { var f = opts.onLib; opts.onLib = null; try { f(ok); } catch (e) { /* stil */ } } }
+  /** build 225: staat er een bewaarde catalogus van deze server in het geheugen? (alleen dan mag een gelijke download overgeslagen worden) */
+  Lib.haveCatalog = function (src) {
+    var r = Lib.raw;
+    return !!(src && Lib.source && String(Lib.source.id).toLowerCase() === String(src.id).toLowerCase() && r && ((r.channels || []).length + (r.movies || []).length + (r.series || []).length) > 0);
+  };
+  // build 225: een veranderde catalogus komt pas op het scherm als je niet kijkt en niet in Live TV (lijst of tv-gids) zit;
+  // de laatste wacht in een wachtrij met één plek. Alleen voor het automatisch bijwerken (opts.auto), nooit voor een handmatige keuze.
+  var pend = B.b225 ? B.b225.makeQueue() : null, pendTimer = null;
+  function busyNow() { return B.b225.busy(B.ui && B.ui.router ? B.ui.router.current : null, !!(B.player && B.player.current)); }
+  function stopPend() { if (pendTimer) { clearInterval(pendTimer); pendTimer = null; } }
+  Lib.flushPending = function () {
+    if (!pend || !pend.has()) { stopPend(); return false; }
+    var it = pend.take(busyNow());
+    if (!it) return false;
+    stopPend();
+    if (it.my !== gen || !Lib.source || String(Lib.source.id).toLowerCase() !== String(it.src.id).toLowerCase()) { if (it.tr) it.tr.end('cancelled'); return false; }
+    applyLib(it.src, it.lib, it.ownEpg, it.tr);
+    return true;
+  };
+  if (pend) {
+    window.addEventListener('hashchange', function () { if (pend.has()) setTimeout(Lib.flushPending, 400); });
+    B.on('playerClosed', function () { if (pend.has()) setTimeout(Lib.flushPending, 600); });
+    B.on('wipe', function () { pend.clear(); stopPend(); });
+  }
+  Lib.pendingApply = function () { return !!(pend && pend.has()); };
+  /** De nieuwe catalogus de actieve maken (na het bewaren, of later uit de wachtrij). */
+  function applyLib(src, lib, ownEpg, tr) {
+    var epg = Lib.raw && Lib.source && Lib.source.id === src.id ? Lib.raw.epg : {};
+    lib.epg = ownEpg || epg || {};
+    // build 140: nieuwe titels t.o.v. de vorige catalogus van deze server (Nieuw op Bingr)
+    Lib.noteSeen(src, Lib.source && Lib.source.id === src.id ? Lib.raw : null, lib);
+    Lib.raw = lib;
+    Lib.loading = false;
+    var applied = Lib.applyFilters(false, tr);
+    return applied;
+  }
   Lib.refresh = function (src, my, opts) {
     my = my || gen;
     Lib.loading = true;
     B.emit('loading');
-    return fetchLibrary(src).then(function (lib) {
+    var check = !!(opts && opts.auto && B.b225 && Lib.haveCatalog(src));
+    return fetchLibrary(src, check).then(function (lib) {
+      // build 225: dezelfde download als de vorige keer: niets verwerken, bewaren of tekenen; alleen de gids ververst
+      if (lib.unchanged) {
+        if (opts) opts.unchanged = true;
+        if (my !== gen) { libDone(opts, null); return; }
+        Lib.loading = false;
+        if (Lib.raw && lib.epgURL) Lib.raw.epgURL = lib.epgURL;
+        B.emit('loading');
+        libDone(opts, true);
+        return Lib.raw ? loadEpg(src, Lib.raw, true) : undefined;
+      }
       // Jellyfin/Emby leveren hun gids zelf mee; bij de andere komt hij later uit XMLTV
       var ownEpg = B.media.isMediaServer(src.kind) ? (lib.epg || {}) : null;
       lib.epg = ownEpg || {};
       var tr = lib._upd || null;
       lib.wkv = 154; // build 154: titels met de opschoning van build 154 (xs.js: migratie van gezien)
+      if (B.b225) B.b225.begin(src.id);
       var saved = B.idb.setBig('lib:' + src.id, { at: Date.now(), lib: lib }, 'lib', 'arrays');
+      if (B.b225) B.b225.commit(src.id, lib._hash, saved);   // pas na het bewaren
       if (tr) saved = tr.time('save', saved);
       // alleen de zenders apart, voor de reservebron op andere servers
       B.idb.set('chan:' + src.id, lib.channels.map(function (c) { return { name: c.name, epgID: c.epgID, streamURL: c.streamURL, stalkerCmd: c.stalkerCmd || null }; }));
       if (my !== gen) { libDone(opts, null); if (tr) tr.end('cancelled'); return; }
-      var epg = Lib.raw && Lib.source && Lib.source.id === src.id ? Lib.raw.epg : {};
-      lib.epg = ownEpg || epg || {};
-      // build 140: nieuwe titels t.o.v. de vorige catalogus van deze server (Nieuw op Bingr)
-      Lib.noteSeen(src, Lib.source && Lib.source.id === src.id ? Lib.raw : null, lib);
-      Lib.raw = lib;
-      Lib.loading = false;
-      var applied = Lib.applyFilters(false, tr);
+      // build 225: je kijkt of zit in Live TV: de laatste catalogus wacht tot je weg bent (de gids ververst wel gewoon)
+      if (pend && opts && opts.auto && busyNow()) {
+        Lib.loading = false;
+        pend.put({ src: src, lib: lib, ownEpg: ownEpg, tr: tr, my: my });
+        if (!pendTimer) pendTimer = setInterval(Lib.flushPending, 2000);
+        if (opts) opts.deferred = true;
+        libDone(opts, true);
+        return loadEpg(src, lib, true);
+      }
+      var applied = applyLib(src, lib, ownEpg, tr);
       if (tr) Promise.all([saved, applied]).then(function (r) { tr.end(r[1] === 'cancelled' ? 'cancelled' : 'ok'); }, function () { tr.end('failed'); });
       libDone(opts, true);
       return loadEpg(src, lib, true);
