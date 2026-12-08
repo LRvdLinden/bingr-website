@@ -634,6 +634,28 @@
       it.addEventListener('click', function () { close(); B.app.pickProfileWithPin(p); });
       menu.appendChild(it);
     });
+    // build 224: serverlijst (alleen bij 2 of meer servers): vinkje bij de actieve, één tik = wisselen, dezelfde logica als
+    // Instellingen > Servers (chooseServer): D.setActiveSource + Lib.select. Elk profiel (ook een kinderprofiel) ziet alle
+    // servers van het account (build 130); er zijn geen per-profiel verborgen servers.
+    if (D.sources.length >= 2) {
+      var actSrc = Lib.source, sg = h('div', { role: 'group', 'aria-label': L('Your servers') });
+      sg.appendChild(h('div.menu-lbl', { 'aria-hidden': 'true' }, L('Your servers')));
+      D.sources.forEach(function (s) {
+        var on = !!actSrc && String(actSrc.id).toLowerCase() === String(s.id).toLowerCase();
+        var sit = h('button.menu-it.menu-srv' + (on ? '.on' : ''), { type: 'button', role: 'menuitemradio', 'aria-checked': on ? 'true' : 'false' },
+          [h('span.menu-srv-n', s.name || ''), on ? U.icon('check') : null]);
+        sit.addEventListener('click', function () {
+          close();
+          if (on) return;
+          var s2 = D.sourceById(s.id);
+          if (!s2) return;
+          D.setActiveSource(s2.id); Lib.select(s2);
+        });
+        sg.appendChild(sit);
+      });
+      menu.appendChild(sg);
+      menu.appendChild(h('div.menu-sep'));
+    }
     function item(icon, label, fn, href, ext) {
       var attrs = { href: href, role: 'menuitem' };
       if (ext) { attrs.target = '_blank'; attrs.rel = 'noopener'; }

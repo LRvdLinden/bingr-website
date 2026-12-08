@@ -197,6 +197,11 @@ kbd { font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; backgroun
 .menu-it:hover, .menu-it:focus-visible { background: #ffffff14; color: #fff; outline: none; text-decoration: underline; }
 .menu-it .ic { width: 20px; height: 20px; color: var(--sec); }
 .menu-sep { height: 1px; background: var(--line); margin: 6px 0; }
+.menu-lbl { padding: 6px 16px 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--sec); }
+.menu-srv { justify-content: space-between; }
+.menu-srv-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-srv .ic { flex: none; color: #fff; }
+.menu-srv.on { color: #fff; font-weight: 600; }
 
 /* pagina's */
 .page { padding: 0 var(--gutter); }
