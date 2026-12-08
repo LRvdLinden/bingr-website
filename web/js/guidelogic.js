@@ -138,6 +138,8 @@
     if (o.recent) out.push({ key: '@recent', label: l.recent });
     out.push({ key: '*', label: l.all });
     if (o.catchup) out.push({ key: '@catchup', label: l.catchup });
+    // build 226: BingrTV (eigen content van Bingr, met het logo in de categoriekeuze)
+    if (o.bingrtv) out.push({ key: '@bingrtv', label: l.bingrtv || 'BingrTV', logo: true });
     (o.collections || []).forEach(function (c) { out.push({ key: c.key, label: c.label }); });
     (o.groups || []).forEach(function (g) { out.push({ key: g, label: g }); });
     return out;

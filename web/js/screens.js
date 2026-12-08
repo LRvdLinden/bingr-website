@@ -598,6 +598,8 @@
       B.on('support', drawProf),
       B.on('traktStatus', drawProf),
       B.on('collections', function () { if (page && page.onCollections) soon('coll', doColl, 150); }),
+      // build 226: BingrTV (lijst van de server of de schakelaar in Instellingen)
+      B.on('bingrtv', function () { if (page && page.onBingrTV) soon('btv', function () { if (page && page.onBingrTV && !B.player.current) page.onBingrTV(); }, 150); }),
       B.on('trakt', function () { if (page && page.onData) soon('data', doData, 300); }),
       // vinkjes op álle posters (ook Films, Series, zoeken en categorie-rijen, die geen onData hebben)
       B.on('trakt', function () { soon('marks', doMarks, 350); }),
@@ -1149,14 +1151,24 @@
         var chips = h('div.chips', { role: 'tablist' });
         var base = isMovie ? 'movies' : 'series';
         chips.appendChild(h('a.chip' + (!group ? '.active' : ''), { href: '#/' + base, role: 'tab' }, L('All')));
+        // build 226: BingrTV als eerste categorie bij Series (met het logo)
+        var btvOn = !isMovie && B.b226ui && B.b226ui.series().length > 0;
+        if (btvOn) chips.appendChild(h('a.chip.chip-btv' + (group === B.b226.KEY ? '.active' : ''), { href: R.link([base, B.b226.KEY]), role: 'tab', 'aria-label': L('BingrTV') }, [B.b226ui.logoImg('chip')]));
         groups.forEach(function (g) { chips.appendChild(h('a.chip' + (g === group ? '.active' : ''), { href: R.link([base, g]), role: 'tab' }, g)); });
         el.appendChild(chips);
         setTimeout(function () { var a = chips.querySelector('.active'); if (a && group) chips.scrollLeft = a.offsetLeft - 40; }, 0);
         var all = isMovie ? lib.movies : lib.series;
+        // build 226: de categorie BingrTV (één serie per video)
+        if (btvOn && group === B.b226.KEY) {
+          var bl = B.b226ui.series();
+          el.appendChild(U.grid(bl, function (x) { return B.b226ui.card(x); }, 'posters'));
+          return;
+        }
         if (!group) {
           var byG = Lib.byGroup(type);
           var rows = h('div.rows');
           el.appendChild(rows);
+          if (btvOn) { var btvRow = B.b226ui.row(); if (btvRow) rows.appendChild(btvRow); }
           var top = Lib.top10(all);
           if (top.length >= 5) rows.appendChild(U.row(L(isMovie ? 'Top 10 movies today' : 'Top 10 series today'), top.map(function (x, i) { return top10Card(x, type, i); }), 'top10row'));
           if (isMovie) { var rec = Lib.recent(all, 30); if (rec.length) rows.appendChild(U.row(L('Recently added'), rec.map(function (m) { return posterCard(m, 'movie'); }))); }
@@ -1235,6 +1247,8 @@
       pg.refresh = render;
       pg.onLoading = function () { if (el.querySelector('.state')) render(); };
       pg.onCollections = function () { if (!group) { var y = window.scrollY; render(); window.scrollTo(0, y); } };
+      // build 226: de lijst van BingrTV is binnen (of de schakelaar is omgezet)
+      pg.onBingrTV = function () { if (!isMovie && (!group || group === B.b226.KEY)) { var y2 = window.scrollY; render(); window.scrollTo(0, y2); } };
       pg.destroy = function () {
         if (grid && grid.destroy) grid.destroy();
         if (warm) warm.stop();
@@ -1397,6 +1411,8 @@
       out.push({ key: '*', label: L('All channels') });
       // build 194: ingebouwde categorie Terugkijken (zenders met terugkijken, alle servers)
       if (B.b194.show(catchupList())) out.push({ key: B.b194.KEY, label: B.lang === 'nl' ? 'Terugkijken' : L('Catch-up') });
+      // build 226: BingrTV (met het logo in de categoriebalk)
+      if (btvChannels().length) out.push({ key: B.b226.KEY, label: L('BingrTV'), logo: true });
       // eigen collecties met zenders (zoals in de apps)
       D.collectionsFor(B.app.profile.id).forEach(function (c) {
         if (S.collectionChannels(c).length) out.push({ key: 'collection:' + c.id, label: c.name, coll: true });
@@ -1404,6 +1420,7 @@
       lib.channelGroups.forEach(function (g) { out.push({ key: g, label: g }); });
       return out;
     }
+    function btvChannels() { return B.b226ui ? B.b226ui.channels() : []; }
     function catchupList() {
       var lists = [Lib.lib.channels || []];
       (B.xs.libs(null) || []).forEach(function (v) { if (v && v !== Lib.lib) lists.push(v.channels || []); });
@@ -1412,6 +1429,7 @@
     function channelsFor(key) {
       var lib = Lib.lib;
       if (key === B.b194.KEY) return catchupList();
+      if (key === B.b226.KEY) return btvChannels();
       function fromKeys(keys) {
         var out = [];
         keys.forEach(function (k) {
@@ -1459,6 +1477,7 @@
       if (ch._key || ch._noKey) phClick(main, ch, 'channel');
       else main.addEventListener('click', function () { B.player.playChannel(ch, currentList.filter(function (c) { return !c._key && !c._noKey; })); });
       U.onMenu(main, function () {
+        if (ch._btv) return null;   // build 226: BingrTV heeft geen favorieten of collecties
         var coll = group && group.indexOf('collection:') === 0 ? D.collectionById(B.app.profile.id, group.slice(11)) : null;
         return S.cardMenu(ch, 'channel', { collection: coll });
       }, B.chanName(ch.name));
@@ -1482,7 +1501,8 @@
       if (!ch) return;
       var nn = Lib.nowNext(ch);
       var fav = D.inSet('favorites', favKey(ch));
-      var btns = h('div.lv-g-btns', [
+      var btv = !!ch._btv;
+      var btns = h('div.lv-g-btns', btv ? [U.button(L('Watch live'), function () { B.player.playChannel(ch, currentList); }, { primary: true, icon: 'play' })] : [
         U.button(L('Watch live'), function () { B.player.playChannel(ch, currentList); }, { primary: true, icon: 'play' }),
         // plus / vinkje met animatie (was een ster); de knop blijft staan, de lijst werkt de ster in de rij bij
         U.plusCheckButton('favorite', fav ? L('Favorite') : L('Add to favorites'), fav, function () {
@@ -1497,6 +1517,7 @@
         h('div.muted.small', B.fmtTime(nn.now.start) + ' – ' + B.fmtTime(nn.now.end)), h('div.card-progress.inline', [h('div', { style: { width: pct(nn.now) } })]),
         nn.now.description ? h('p.lv-g-desc', nn.now.description) : null]));
       box.appendChild(btns);
+      if (btv) { if (ch.description) box.appendChild(h('p.lv-g-desc', ch.description)); return; }   // build 226: BingrTV heeft geen gids
       var now = Date.now();
       var start = new Date(); start.setHours(0, 0, 0, 0);
       var progs = Lib.programsBetween(ch, Math.min(start.getTime(), now - 3 * 3600000), now + 24 * 3600000);
@@ -1576,7 +1597,7 @@
       var gl = h('nav.lv-groups', { 'aria-label': L('Categories') });
       var sel = h('select.lv-select', { 'aria-label': L('Categories') });
       groups.forEach(function (g) {
-        var a = h('a.lv-group' + (g.key === group ? '.active' : ''), { href: GL ? GL.liveLink(g.key, 'list') : R.link(['live', g.key]) }, [h('span', g.label), h('span.muted.small', String(channelsFor(g.key).length))]);
+        var a = h('a.lv-group' + (g.key === group ? '.active' : ''), { href: GL ? GL.liveLink(g.key, 'list') : R.link(['live', g.key]) }, [g.logo && B.b226ui ? B.b226ui.logoImg('lv') : h('span', g.label), h('span.muted.small', String(channelsFor(g.key).length))]);
         gl.appendChild(a);
         var o = h('option', { value: g.key }, g.label);
         if (g.key === group) o.selected = true;
@@ -1601,6 +1622,7 @@
     pg.onEpg = function () { refreshList(); drawGuide(); };
     pg.onData = function () { refreshList(); };
     pg.onCollections = function () { render(); };
+    pg.onBingrTV = function () { render(); };
     var tick = setInterval(function () { if (document.hidden) return; refreshList(); drawGuide(); }, 60000);
     pg.destroy = function () { clearInterval(tick); if (grid && grid.destroy) grid.destroy(); };
     render();
@@ -2383,6 +2405,8 @@
         }, { icon: 'globe' });
         // pushmeldingen (berichten van Bingr, herinneringen en antwoorden van support), per browser
         if (B.push) B.push.settingsRow(sec, row, render);
+        // build 226: schakelaar BingrTV (alleen met een server, niet in kinderprofielen)
+        if (B.b226ui) B.b226ui.settingsRow(sec, row, render);
         sec = section(L('Start screen and tabs'), main ? null : L('Profiles are managed in the main account.'));
         if (main) {
           var start = String(D.shared('startScreen', 'home') || 'home');

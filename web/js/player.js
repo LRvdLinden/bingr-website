@@ -65,6 +65,8 @@
    * certificaat; de proxy volgt die doorverwijzing zelf.
    */
   function basePlan(url, live, forceTry) {
+    // build 226: BingrTV (ondertekende link naar een mp4 op bingrtv.bingr.online): direct afspelen, nooit via de proxy
+    if (B.b226 && B.b226.isTVUrl && B.b226.isTVUrl(url)) return { steps: [{ how: 'direct', url: url }] };
     var ext = extOf(url);
     if (UNSUPPORTED[ext] && !forceTry) return { error: unsupportedError(ext) };
     if (MATROSKA[ext] && !forceTry && isSafariEngine()) return { error: safariMkvError(ext) };
@@ -498,6 +500,27 @@
     var engineSwitched = false, stallTimer = null, startedAt = 0, startedWith = null, playedSec = 0, lastTick = 0;
     var startGen = 0, limited = false, audioChosen = false, autoSubsDone = false, forceTry = false, subsStartedAt = 0, extTrack = null, subsRetry = null;
     var zapTimer = null, zapIndex = null;
+    // build 226: BingrTV (watermerk, sessie-events, geen voortgang/geschiedenis/Trakt)
+    var btvMark = null, btvRetried = false, btvId = null;
+    function btvInfo() { return B.b226 ? B.b226.infoOf(item) : null; }
+    function isBtv() { return !!btvInfo(); }
+    function btvSetup() {
+      var info = btvInfo(), ui = B.b226ui;
+      if (!info || !ui) {
+        if (btvMark) { btvMark.remove(); btvMark = null; }
+        if (ui) ui.tracker.end();
+        btvId = null;
+        return;
+      }
+      if (btvId !== info.id) { btvId = info.id; btvRetried = false; }
+      if (!btvMark) btvMark = ui.watermark(root, video);
+      ui.tracker.begin(info.id, info.surface);
+    }
+    function btvEnd() {
+      if (btvMark) { btvMark.remove(); btvMark = null; }
+      if (B.b226ui) B.b226ui.tracker.end();
+      btvId = null;
+    }
     var seeking = null;
     // build 173: paneel onderin (Audio en ondertitels, Zappen, Afleveringen, Slaaptimer), Vorige zender, dubbeltikken,
     // ondertitels na terugspoelen en de slaaptimer (pure regels in player173.js)
@@ -897,8 +920,9 @@
       scrobbled = false; stopSent = false; traktMarked = false; traktNoted = false;
       streamStart().then(function (ok) { if (ok === false && gen === startGen) limited = true; }, B.noop);
       // limiet van de IPTV-provider (alleen Xtream) alvast ophalen; blokkeert niets
-      B.providers.providerLimit.prime(isrc());
-      if (B.xs) B.xs.notePlayed(item, ctx);
+      if (!isBtv()) B.providers.providerLimit.prime(isrc());
+      btvSetup();
+      if (B.xs && !isBtv()) B.xs.notePlayed(item, ctx);
       var resolve = adopt ? Promise.resolve(adopt.url) : isCatchup() ? (item.streamURL ? Promise.resolve(item.streamURL) : Lib.catchupURL(item.channel, item.program).then(function (u) { item.streamURL = u; return u; }))
         : (B.media.webStream(isrc(), item) ? Promise.resolve(B.media.webStream(isrc(), item)) : Lib.resolveURL(item, isLive()));
       resolve.then(function (url) {
@@ -906,7 +930,7 @@
         if (!url) throw new Error('no_url');
         return openURL(url, resumeAt, gen);
       }).catch(function (e) { if (gen === startGen) fail(e); });
-      if (isLive() && item.channel && isrc()) {
+      if (isLive() && item.channel && isrc() && !isBtv()) {
         D.pushRecentChannel(isrc().id, item.channel.id);
         B.store.set('lastChannel.' + String(profile.id).toLowerCase(), { sourceId: isrc().id, channelId: item.channel.id });
       }
@@ -1435,6 +1459,14 @@
       B.log('player error', e && e.message);
       spinner.style.display = 'none';
       if (e && e.insecure) { showError(e); return; }
+      // build 226: BingrTV: een mislukte link (verlopen, 403) = de lijst vernieuwen en één keer opnieuw proberen
+      if (isBtv() && !btvRetried && B.b226ui) {
+        btvRetried = true;
+        var gb = startGen;
+        spinner.style.display = 'flex';
+        B.b226ui.refresh(true).then(function () { if (!closed && gb === startGen) start(ctx.resume || 0); });
+        return;
+      }
       if (switchEngine('error')) return;
       // build 179 (X2): live na beeld: tot 5 pogingen met oplopende wachttijd (verse link), daarna back-upbron of fout
       if (isLive() && !isCatchup() && engine && engine.started) {
@@ -1456,7 +1488,7 @@
         }, 1500);
         return;
       }
-      if (isLive() && item.channel && !triedBackup) {
+      if (isLive() && item.channel && !triedBackup && !isBtv()) {
         triedBackup = true;
         Lib.backupChannels(item.channel).then(function (hits) {
           if (!hits.length || closed) { showError(e); return; }
@@ -1525,7 +1557,7 @@
       if (unsup && !e.codec) row.appendChild(U.button(L('Try anyway'), function () { forceTry = true; attempts = 0; start(ctx.resume || 0); }, { primary: true }));
       else if (unsup) row.appendChild(U.button(L('Try again'), function () { attempts = 0; start(ctx.resume || 0); }));
       else if (!insecure) row.appendChild(U.button(L('Try again'), function () { attempts = 0; triedBackup = false; start(!isLive() ? (failPos || ctx.resume || 0) : 0); }, { primary: true }));
-      if (isLive() && item.channel && !insecure) row.appendChild(U.button(L('Other source'), chooseBackup, { icon: 'layers' }));
+      if (isLive() && item.channel && !insecure && !isBtv()) row.appendChild(U.button(L('Other source'), chooseBackup, { icon: 'layers' }));
       row.appendChild(U.button(L('Close'), function () { close(); }));
       errorBox.appendChild(row);
       // build 83: wat er geprobeerd is en wat de server stuurde (zonder inloggegevens); ?debug=1 = meteen open
@@ -2015,7 +2047,7 @@
     // MARK: Trakt
 
     function scrobble(action) {
-      if (!engine || isLive() || isCatchup()) return;
+      if (!engine || isLive() || isCatchup() || isBtv()) return;
       if (action === 'stop') { if (stopSent) return; stopSent = true; }
       var d = engine.duration(), t = engine.time();
       var prog = d > 0 ? t / d : 0;
@@ -2092,7 +2124,7 @@
       // build 179 (X2): een live stream die de server afsluit (vaak na ±30 s of een minuut) = opnieuw verbinden, niet sluiten
       if (isLive() && !isCatchup()) { logStop('serverClosed'); if (reconnectLive()) return; logStop('gaveUp'); }
       saveProgress(true, true);
-      if (!isLive() && !isCatchup() && engine && !stopSent) { stopSent = true; B.trakt.scrobble('stop', item, 1).catch(B.noop); }
+      if (!isLive() && !isCatchup() && !isBtv() && engine && !stopSent) { stopSent = true; B.trakt.scrobble('stop', item, 1).catch(B.noop); }
       // build 173 (#9): slaaptimer "Na deze aflevering / dit programma"
       if (sleepCheck(true)) return;
       if (item.type === 'episode' && nextEpisode()) { nextDismissed = false; nextShown = false; showNextCard(); return; }
@@ -2102,7 +2134,7 @@
     // MARK: voortgang en geschiedenis
 
     function saveProgress(force, ended) {
-      if (!engine || isLive() || isCatchup() || !engine.started) return;
+      if (!engine || isLive() || isCatchup() || !engine.started || isBtv()) return;
       var now = Date.now();
       if (!force && now - lastSave < 10000) return;
       lastSave = now;
@@ -2121,7 +2153,7 @@
       }
     }
     function recordHistory() {
-      if (recorded || watchedSeconds < 60 || isCatchup()) return;
+      if (recorded || watchedSeconds < 60 || isCatchup() || isBtv()) return;
       recorded = true;
       D.addHistory({
         itemID: item.channel ? item.channel.id : item.id, playlistID: isrc() ? isrc().id : null, title: item.title,
@@ -2323,7 +2355,8 @@
       if (engine.playing) {
         watchedSeconds += 1;
         // build 164: stilstaand beeld voor de tv-gids (na 10 s en daarna elke 5 min)
-        if (isLive() && item.channel && B.guideStills && watchedSeconds % 300 === 10) B.guideStills.grab(video, item.channel);
+        if (isLive() && item.channel && B.guideStills && watchedSeconds % 300 === 10 && !isBtv()) B.guideStills.grab(video, item.channel);
+        if (btvId && B.b226ui) B.b226ui.tracker.tick();
         recordHistory();
         saveProgress(false);
       }
@@ -2354,7 +2387,7 @@
       if (sendStop) { clearInterval(pingTimer); A.streamStop(); }
     }
     function onPop() { if (!closed) close(true); }
-    function onHide() { saveProgress(true); if (scrobbled && !stopSent) scrobble('stop'); A.streamStopBeacon(); D.flush(); }
+    function onHide() { saveProgress(true); if (scrobbled && !stopSent) scrobble('stop'); if (btvId && B.b226ui) B.b226ui.tracker.end(); A.streamStopBeacon(); D.flush(); }
     // build 154: app/tab naar de achtergrond = scrobble-stop met de huidige positie; terug en het speelt nog = weer start
     function onVis() {
       if (closed || !engine || isLive() || isCatchup()) return;
@@ -2369,7 +2402,8 @@
       clearInterval(tickTimer); clearInterval(pingTimer); clearInterval(countdownTimer); clearInterval(extTimer); clearInterval(stillTimer);
       clearTimeout(hideTimer); clearTimeout(zapTimer); clearTimeout(tapTimer); clearTimeout(tapFxTimer); clearInterval(panelTimer);
       if (scrobbled && !stopSent) scrobble('stop');
-      if (isLive() && item.channel && B.guideStills && engine && engine.started && engine.v === localVideo) B.guideStills.grab(video, item.channel);
+      if (isLive() && item.channel && B.guideStills && engine && engine.started && engine.v === localVideo && !isBtv()) B.guideStills.grab(video, item.channel);
+      btvEnd();
       stopEngine(true);
       // build 102: casten opruimen (zoeken naar tv's stoppen, castVideo leeg)
       clearTimeout(cast.watchdog);

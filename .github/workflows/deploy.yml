@@ -118,6 +118,8 @@ jobs:
           node tools/test/guide_test.js
           # build 225: gelijke catalogus niet opnieuw verwerken (SHA-256 per lijst) en een veranderde pas toepassen buiten de speler en Live TV (build225_test)
           node tools/test/build225_test.js
+          # build 226: BingrTV (zichtbaarheid, lijst, kanaal/serie, 1080p, sessie-events, watermerk, categoriekeuze; build226_test)
+          node tools/test/build226_test.js
           node tools/test/sport_test.js
           node --expose-gc tools/test/longtask_test.js
           node --expose-gc tools/test/bigserver_test.js

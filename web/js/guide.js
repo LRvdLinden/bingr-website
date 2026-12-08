@@ -107,6 +107,8 @@
     var mode = B.guideSetting.mode();
     // build 176: geen live voorbeeld bij data besparen op een mobiel netwerk of bij een vergrendelde zender
     if (B.b176ui && (!B.b176ui.autoVideoOK() || B.b176ui.isLocked(ch, 'channel'))) mode = 'off';
+    // build 226: BingrTV is een groot mp4-bestand, geen live stream: geen voorbeeld in de gids
+    if (ch && ch._btv) mode = 'off';
     if (mode === 'off' || B.player.current || document.hidden) { if (pv.leased) { pv.leased = false; A.streamStop(); } return; }
     if (mode === 'tap' && !user) { setHolder('tap', true); if (pv.leased) { pv.leased = false; A.streamStop(); } return; }
     var gen = pv.gen;
@@ -320,7 +322,9 @@
       recent: B.xs.listTiles('recentChannels', 'channel').length > 0,
       // build 194: ingebouwde categorie Terugkijken (zenders met terugkijken, alle servers)
       catchup: !!B.b194.show(catchupList()),
-      labels: { fav: L('Favorites'), recent: L('Recent'), all: L('All channels'), catchup: catchupLabel() },
+      // build 226: BingrTV (alleen met een server, niet in kinderprofielen, uit te zetten in Instellingen)
+      bingrtv: btvList().length > 0,
+      labels: { fav: L('Favorites'), recent: L('Recent'), all: L('All channels'), catchup: catchupLabel(), bingrtv: L('BingrTV') },
       collections: D.collectionsFor(B.app.profile.id).filter(function (c) { return S.collectionChannels(c).length; }).map(function (c) { return { key: 'collection:' + c.id, label: c.name }; }),
       groups: Lib.lib.channelGroups
     });
@@ -331,8 +335,11 @@
     (B.xs.libs(null) || []).forEach(function (v) { if (v && v !== Lib.lib) lists.push(v.channels || []); });
     return B.b194.channels(lists, B.xs.chanKey);
   }
+  /** build 226: de kanalen van BingrTV (leeg als het uit staat, in een kinderprofiel of zonder server). */
+  function btvList() { return B.b226ui ? B.b226ui.channels() : []; }
   function catchupLabel() { return B.lang === 'nl' ? 'Terugkijken' : L('Catch-up'); }
   function channelsFor(key) {
+    if (key === B.b226.KEY) return btvList();
     if (key === B.b194.KEY) return catchupList();
     if (key === '@fav') return B.xs.listTiles('favorites', 'channel').map(function (x) { return x.item; });
     if (key === '@recent') return B.xs.listTiles('recentChannels', 'channel').map(function (x) { return x.item; });
@@ -466,7 +473,7 @@
         var list = h('div.gd-pop-list', { role: 'listbox', 'aria-label': L('Categories') });
         groups().forEach(function (g) {
           var on = g.key === group;
-          var b = h('button.gd-pop-row' + (on ? '.on' : ''), { type: 'button', role: 'option', 'aria-selected': on ? 'true' : 'false' }, [h('span.gd-pop-t', g.label), h('span.gd-pop-n', String(channelsFor(g.key).length)), on ? U.icon('check', 'gd-pop-ic') : null]);
+          var b = h('button.gd-pop-row' + (on ? '.on' : ''), { type: 'button', role: 'option', 'aria-selected': on ? 'true' : 'false' }, [g.logo && B.b226ui ? B.b226ui.logoImg('pop') : h('span.gd-pop-t', g.label), h('span.gd-pop-n', String(channelsFor(g.key).length)), on ? U.icon('check', 'gd-pop-ic') : null]);
           b.addEventListener('click', function () { closeMenu(false); if (g.key === group) return; group = g.key; B.store.set('liveGroup', group); render(); });
           list.appendChild(b);
         });
@@ -861,6 +868,7 @@
     pg.refresh = render;
     pg.onLoading = function () { if (el.querySelector('.state')) render(); };
     pg.onEpg = function () { minute(); };
+    pg.onBingrTV = function () { render(); };
     pg.onData = function () { if (group === '@fav' || group === '@recent' || group === B.b194.KEY) { var fresh = channelsFor(group); if (fresh.length !== channels.length) render(); } };
     pg.onCollections = function () { render(); };
     pg.destroy = function () {

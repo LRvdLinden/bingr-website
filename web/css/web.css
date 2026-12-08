@@ -1834,3 +1834,40 @@ mark.b176-hit { background: color-mix(in srgb, var(--accent, #E50914) 45%, trans
 .b208-state { flex: none; font-size: 13px; color: #ff9f6b; }
 .b208-row.unavailable .b208-state { color: #9a9a9a; }
 .b208-watch { padding: 4px 12px; font-size: 14px; color: #c9c9c9; }
+
+/* build 226: BingrTV (logo in de categoriebalk, serie-kaart en detailpagina, watermerk in de speler) */
+.btv-logo { display: block; width: auto; height: 20px; max-width: 100%; user-select: none; -webkit-user-drag: none; }
+.btv-l-lv { height: 18px; align-self: center; }
+.btv-l-pop { height: 18px; }
+.btv-l-row { height: 26px; }
+.btv-l-chip { height: 18px; }
+.btv-l-st { height: 14px; }
+.btv-l-hero { height: 28px; margin-bottom: 14px; }
+.chip.chip-btv { display: inline-flex; align-items: center; background: #000; border-color: #ffffff59; padding: 8px 16px; }
+.chip.chip-btv:hover { background: #1a1a1a; }
+.chip.chip-btv.active { background: #000; border-color: #fff; box-shadow: 0 0 0 1px #fff; color: #fff; }
+.lv-group .btv-logo { flex: 0 1 auto; min-width: 0; }
+.gd-pop-row .btv-logo { flex: 1 1 auto; min-width: 0; object-fit: contain; object-position: left center; }
+.btv-rowtitle { display: inline-flex; align-items: center; }
+.btv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.btv-page .btv-hero { display: flex; gap: 32px; padding: 24px var(--gutter) 8px; align-items: flex-start; }
+.btv-poster { flex: none; width: min(260px, 38vw); border-radius: 8px; overflow: hidden; background: var(--card); aspect-ratio: 2/3; }
+.btv-poster .imgbox { width: 100%; height: 100%; }
+.btv-info { min-width: 0; max-width: 720px; }
+.btv-title { font-size: clamp(26px, 4vw, 44px); line-height: 1.1; margin-bottom: 12px; }
+.btv-desc { color: var(--sec); font-size: 16px; line-height: 1.5; margin-bottom: 20px; white-space: pre-line; }
+.btv-acts { display: flex; gap: 12px; flex-wrap: wrap; }
+.btv-season { padding: 20px var(--gutter) 8px; }
+.btv-eps { padding: 0 var(--gutter) 40px; max-width: 920px; }
+.btv-ep { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 16px; border: 0; border-radius: 8px; background: #ffffff10; cursor: pointer; text-align: left; }
+.btv-ep:hover, .btv-ep:focus-visible { background: #ffffff1f; }
+.btv-ep-n { flex: none; width: 28px; font-size: 20px; font-weight: 800; color: var(--sec); }
+.btv-ep-t { flex: 1; min-width: 0; font-weight: 600; }
+.btv-ep-ic { flex: none; width: 22px; height: 22px; }
+@media (max-width: 700px) {
+  .btv-page .btv-hero { flex-direction: column; padding-left: 16px; padding-right: 16px; }
+  .btv-poster { width: min(200px, 60vw); }
+  .btv-season, .btv-eps { padding-left: 16px; padding-right: 16px; }
+}
+/* watermerk: plek en breedte zet build226ui.js met element.style (strikte CSP: geen inline stijlen in de HTML) */
+.btv-watermark { position: absolute; z-index: 1; display: block; height: auto; pointer-events: none; user-select: none; -webkit-user-drag: none; }

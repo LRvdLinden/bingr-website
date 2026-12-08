@@ -564,7 +564,7 @@
   }
   /** De zender waarvan het terugkijken geldt: de zender zelf, of zijn tweeling; anders de zender zelf. */
   Lib.catchupChannel = function (ch) {
-    if (!ch || ch.catchupDays > 0) return ch;
+    if (!ch || ch.catchupDays > 0 || ch._btv) return ch;
     var src = catchSrc(ch);
     if (!src || !B.b194) return ch;
     var t = B.b194.twin(ch, twinIndexFor(src));
@@ -1086,6 +1086,9 @@
   /** Afspeel-URL (MAC-portal: eerst een link aanmaken; Stremio: gekozen of eerste directe stream). */
   var otherStalkers = {};
   Lib.resolveURL = function (item, live) {
+    // build 226: BingrTV (mp4 op bingrtv.bingr.online): altijd de verse, ondertekende link uit de lijst van de server
+    var btv = B.b226 && B.b226.infoOf(item);
+    if (btv && B.b226ui) return B.b226ui.freshURL(btv.id, item.streamURL);
     // build 128: item van een andere server (afspelen via die server, zonder te wisselen)
     var src = (item && item._src) || Lib.source;
     var own = !item._src || (Lib.source && String(Lib.source.id).toLowerCase() === String(item._src.id).toLowerCase());
