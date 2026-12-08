@@ -514,6 +514,12 @@
       }
       if (btvId !== info.id) { btvId = info.id; btvRetried = false; }
       if (!btvMark) btvMark = ui.watermark(root, video);
+      // hervatten (lokale voortgang), ook bij een kanaal: na het laden van de metadata naar de bewaarde plek
+      var pos = ui.resumeFor(info.id);
+      if (pos > 5) {
+        var once = function () { video.removeEventListener('loadedmetadata', once); try { if (!(video.duration > 0) || pos < video.duration * 0.95) video.currentTime = pos; } catch (e) { /* stil */ } };
+        video.addEventListener('loadedmetadata', once);
+      }
       ui.tracker.begin(info.id, info.surface);
     }
     function btvEnd() {
@@ -2121,6 +2127,7 @@
       start(p ? p.position : 0);
     }
     function onEnded() {
+      if (isBtv()) btvSave(true, true);   // build 226: gezien; de lus start daarna weer bij 0
       // build 179 (X2): een live stream die de server afsluit (vaak na ±30 s of een minuut) = opnieuw verbinden, niet sluiten
       if (isLive() && !isCatchup()) { logStop('serverClosed'); if (reconnectLive()) return; logStop('gaveUp'); }
       saveProgress(true, true);
@@ -2133,7 +2140,19 @@
 
     // MARK: voortgang en geschiedenis
 
+    var lastBtvSave = 0;
+    // build 226: BingrTV bewaart alleen lokaal (elke ~10 s en bij stoppen), nooit via het account
+    function btvSave(force, ended) {
+      var info = btvInfo();
+      if (!info || !B.b226ui || !engine || !engine.started) return;
+      var now = Date.now();
+      if (!force && now - lastBtvSave < 10000) return;
+      lastBtvSave = now;
+      var d = engine.duration(), t = ended ? d : engine.time();
+      if (d > 0 && isFinite(d)) B.b226ui.saveProgress(info.id, t, d);
+    }
     function saveProgress(force, ended) {
+      if (isBtv()) { btvSave(force, ended); return; }
       if (!engine || isLive() || isCatchup() || !engine.started || isBtv()) return;
       var now = Date.now();
       if (!force && now - lastSave < 10000) return;

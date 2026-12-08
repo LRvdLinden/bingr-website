@@ -141,4 +141,41 @@ assert.strictEqual(G.categoryEntries({ labels: {}, bingrtv: true }).filter((x) =
   const lib = fs.readFileSync(path.join(WEB, 'library.js'), 'utf8');
   assert.ok(/B\.b226ui\.freshURL\(btv\.id, item\.streamURL\)/.test(lib), 'resolveURL: verse link uit de lijst');
 }
+
+// MARK: poster (Series) en cover (Live TV)
+{
+  const withP = X.normalizeItem(raw('p', { poster: 'https://bingrtv.bingr.online/play.php?f=p.jpg&e=1&s=z' }));
+  assert.strictEqual(X.series(withP, false).poster, withP.poster, 'Series: poster');
+  assert.strictEqual(X.channel(withP, false).logo, withP.cover, 'Live TV: altijd de cover');
+  const noP = X.normalizeItem(raw('q'));
+  assert.strictEqual(noP.poster, null); assert.strictEqual(X.series(noP, false).poster, noP.cover, 'zonder poster de cover');
+  assert.strictEqual(X.normalizeItem(raw('r', { poster: 'http://x/p.jpg' })).poster, null, 'alleen https');
+}
+// MARK: leeftijdslimiet / strikt filter
+assert.ok(!X.allowed({ servers: 1, strict: true, enabled: true }), 'strikt profiel (kids of limiet <= 12) ziet BingrTV niet');
+assert.ok(X.allowed({ servers: 1, strict: false, enabled: true }));
+// MARK: lokale voortgang
+{
+  let st = X.localEmpty();
+  assert.strictEqual(X.progressUpdate(st, 'a', 30, 50, 1).action, 'skip', 'video < 60 s: niets bewaren');
+  assert.strictEqual(X.progressUpdate(st, 'a', 1, 1000, 1).action, 'skip', '< 2%: niets bewaren');
+  let r = X.progressUpdate(st, 'a', 300, 1000, 5); assert.strictEqual(r.action, 'saved'); st = r.state;
+  assert.strictEqual(X.resumeAt(st, 'a'), 300); assert.strictEqual(X.resumeAt(st, 'zz'), 0);
+  r = X.progressUpdate(st, 'b', 100, 1000, 9); st = r.state;
+  assert.deepStrictEqual(X.continueItems(st, [{ id: 'a' }, { id: 'b' }], 20).map((c) => c.item.id), ['b', 'a'], 'laatst bekeken eerst');
+  assert.deepStrictEqual(X.continueItems(st, [{ id: 'a' }], 20).map((c) => c.item.id), ['a'], 'alleen items die nog in de lijst staan');
+  r = X.progressUpdate(st, 'a', 960, 1000, 11); assert.strictEqual(r.action, 'seen', '>= 95% is gezien'); st = r.state;
+  assert.strictEqual(X.resumeAt(st, 'a'), 0); assert.ok(st.seen.a);
+  assert.deepStrictEqual(X.continueItems(st, [{ id: 'a' }, { id: 'b' }], 20).map((c) => c.item.id), ['b']);
+  st = X.toggleList(st, 'a', 20); st = X.toggleList(st, 'b', 30);
+  assert.ok(X.inList(st, 'a')); assert.deepStrictEqual(X.listItems(st, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]).map((i) => i.id), ['b', 'a']);
+  assert.ok(!X.inList(X.toggleList(st, 'a', 40), 'a'), 'tweede keer verwijdert');
+  // opruimen
+  const pr = X.prune(st, [{ id: 'b' }]);
+  assert.ok(!pr.p.a && !pr.seen.a && !pr.list.a && pr.p.b && pr.list.b, 'verdwenen item opgeruimd');
+  assert.deepStrictEqual(X.prune(st, []).list, st.list, 'lege lijst wist niets'); assert.deepStrictEqual(X.prune(st, null).p, st.p, 'mislukte lijst wist niets');
+  // ongeldige opslag
+  assert.deepStrictEqual(X.localNormalize('rommel'), X.localEmpty()); assert.deepStrictEqual(X.localNormalize({ p: { x: { pos: 'a', dur: 5 } } }).p, {});
+  assert.strictEqual(X.LOCAL_KEY, 'bingrtv.local.v1');
+}
 console.log('build226_test: ok');

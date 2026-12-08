@@ -30,7 +30,8 @@
   UI.available = function () {
     // zonder gekozen profiel weten we nog niet of het een kinderprofiel is: dan niets tonen en niets ophalen
     if (!(B.app && B.app.profile)) return false;
-    var kids = !!(B.app.isKids && B.app.isKids());
+    // kinderprofiel of leeftijdslimiet <= 12 (strikt filter, zoals de Apple-apps): geen BingrTV
+    var kids = !!(B.app.isKids && B.app.isKids()) || !!(D.strict && D.strict(B.app.profile));
     return X.allowed({ servers: (D.sources || []).length, kids: kids, enabled: B.store.get(X.STORE_KEY, true) });
   };
   UI.hd = function () {
@@ -62,6 +63,7 @@
         if (!list) return false;
         var changed = sig(list) !== sig(st.list);
         st.list = list;
+        local = X.prune(local, list.items); saveLocal();
         if (changed || st.hd !== UI.hd()) { rebuild(); B.emit('bingrtv'); }
         return true;
       }, function () { return false; })
@@ -77,6 +79,48 @@
       var it = st.byId[btvId];
       return it ? X.videoURL(it, UI.hd()) : fallback;
     });
+  };
+
+  // MARK: lokaal: voortgang, Verder kijken en Mijn lijst (alleen in deze browser, nooit via het account)
+
+  var local = null, touched = false;
+  B.on('playerClosed', function () { if (touched) { touched = false; B.emit('bingrtv'); } });
+  function loadLocal() { if (!local) local = X.localNormalize(B.store.get(X.LOCAL_KEY, null)); return local; }
+  function saveLocal() { try { B.store.set(X.LOCAL_KEY, loadLocal()); } catch (e) { /* stil */ } }
+  UI.localState = function () { return loadLocal(); };
+  UI.resumeFor = function (id) { return X.resumeAt(loadLocal(), id); };
+  /** Voortgang bewaren (de speler roept dit elke ~10 s en bij stoppen aan). */
+  UI.saveProgress = function (id, pos, dur) {
+    var r = X.progressUpdate(loadLocal(), id, pos, dur, Date.now());
+    if (r.action === 'skip') return r.action;
+    local = r.state; saveLocal(); touched = true;
+    return r.action;
+  };
+  UI.inList = function (id) { return X.inList(loadLocal(), id); };
+  UI.toggleList = function (id) { local = X.toggleList(loadLocal(), id, Date.now()); saveLocal(); B.emit('bingrtv'); return X.inList(local, id); };
+  /** Kaarten voor de rij Verder kijken (leeg als BingrTV niet beschikbaar is). */
+  UI.continueCards = function () {
+    if (!UI.available() || !st.list) return [];
+    return X.continueItems(loadLocal(), st.list.items, 20).map(function (c) {
+      var it = c.item, poster = it.poster || it.cover;
+      var bar = h('div.card-progress', [h('div')]);
+      bar.firstChild.style.width = Math.round(c.fraction * 100) + '%';
+      var card = h('a.card.btv-card', { href: UI.link(it), 'aria-label': it.title + ', ' + X.NAME }, [h('div.card-img', [U.img(poster, 'poster', it.title), bar]), h('div.card-title', it.title)]);
+      card.addEventListener('click', function (e) { e.preventDefault(); UI.playSeries(it); });
+      return card;
+    });
+  };
+  /** Rij Verder kijken met een BingrTV-logo, of null. */
+  UI.continueRow = function () {
+    var cards = UI.continueCards();
+    if (!cards.length) return null;
+    return U.row(h('span.btv-rowtitle', [h('span', L('Continue watching') + '  '), UI.logoImg('row'), h('span.btv-sr', X.NAME)]), cards);
+  };
+  /** Series (kaarten) van Mijn lijst. */
+  UI.listSeries = function () {
+    if (!UI.available() || !st.list) return [];
+    var ids = X.listItems(loadLocal(), st.list.items).map(function (i) { return i.id; });
+    return ids.map(function (id) { return st.series.filter(function (s) { return s._item.id === id; })[0]; }).filter(Boolean);
   };
 
   // MARK: logo
@@ -134,7 +178,7 @@
       el.appendChild(h('div.btv-hero', [poster, h('div.btv-info', [
         UI.logoImg('hero'), h('h1.btv-title', it.title),
         it.description ? h('p.btv-desc', it.description) : null,
-        h('div.btv-acts', [play])])]));
+        h('div.btv-acts', [play, U.plusCheckButton('mylist', L('My List'), UI.inList(it.id), function () { return UI.toggleList(it.id); })])])]));
       el.appendChild(h('h2.row-title.btv-season', L('Season %d', 1)));
       el.appendChild(h('div.btv-eps', [ep]));
     }
@@ -147,8 +191,7 @@
 
   /** Rij BingrTV (schakelaar) in Instellingen → Algemeen; alleen met een server en niet in een kinderprofiel. */
   UI.settingsRow = function (sec, row, render) {
-    var kids = !!(B.app && B.app.isKids && B.app.isKids());
-    if (kids || !(D.sources || []).length) return;
+    if (!(B.app && B.app.profile) || (B.app.isKids && B.app.isKids()) || (D.strict && D.strict(B.app.profile)) || !(D.sources || []).length) return;
     var on = UI.enabled();
     row(sec, X.NAME, null, function () { UI.setEnabled(!on); render(); },
       { toggle: on, lead: UI.logoImg('st'), sub: L('Videos from Bingr in Live TV and Series. Only shown when you have added a server.') });

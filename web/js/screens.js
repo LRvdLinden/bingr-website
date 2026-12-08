@@ -821,6 +821,12 @@
       ]);
     }
     function continueRow() {
+      // build 226: BingrTV (lokale voortgang) eerst, gevolgd door de gewone rij
+      var bt = B.b226ui ? B.b226ui.continueRow() : null, main = continueMainRow();
+      if (!bt) return main;
+      return main ? h('div.rowgroup', [bt, main]) : bt;
+    }
+    function continueMainRow() {
       // build 157: Verder kijken hoort bij Lifetime; de voortgang wordt wel bewaard en gesynct (slotrij als er iets te hervatten is)
       if (!B.plan.has('continue_watching')) return S.continueCards(1).length ? B.plan.lockedRow('continue_watching', L('Continue watching')) : null;
       // build 128: over alle servers (xs.js)
@@ -1087,6 +1093,7 @@
       refreshRows(Object.keys(blocks).filter(function (k) { return k !== 'top10' && k !== 'categories' && k !== 'browse' && k !== 'discovercats' && k !== 'traktPopular'; }));
     };
     pg.onCollections = function () { render(); };
+    pg.onBingrTV = function () { render(); };   // build 226: Verder kijken van BingrTV
     pg.onEpg = function () { refreshRows(['live']); };
     render();
     return pg;
@@ -1277,15 +1284,17 @@
       var st = stateBox();
       if (st) { el.appendChild(st); return; }
       var items = myListItems();
-      if (!items.length) {
+      var btvList = B.b226ui ? B.b226ui.listSeries() : [];   // build 226: BingrTV (lokaal)
+      if (!items.length && !btvList.length) {
         el.appendChild(h('div.state', [U.icon('bookmark', 'state-ic'), h('h2', L('Your list is empty')), h('p.muted', L('Add movies and series with the My List button.'))]));
         return;
       }
-      grid = U.grid(items, function (hit) { return posterCard(hit.item, hit.type); }, 'posters');
-      el.appendChild(grid);
+      if (btvList.length) el.appendChild(U.grid(btvList, function (x) { return B.b226ui.card(x); }, 'posters'));
+      if (items.length) { grid = U.grid(items, function (hit) { return posterCard(hit.item, hit.type); }, 'posters'); el.appendChild(grid); }
     }
     pg.refresh = render;
     pg.onData = render;
+    pg.onBingrTV = render;
     pg.destroy = function () { if (grid && grid.destroy) grid.destroy(); grid = null; };
     render();
     return pg;

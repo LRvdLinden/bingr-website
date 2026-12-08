@@ -35,9 +35,10 @@
   /** Schakelaar in de instellingen: standaard aan (alleen een bewaarde false zet het uit). */
   X.isEnabled = function (stored) { return stored !== false && stored !== 'false' && stored !== 0; };
   /** Alleen met minstens één server, nooit in een kinderprofiel en niet uitgezet. */
+  /** (strict = kinderprofiel of leeftijdslimiet <= 12, zoals D.strict; `kids` blijft als oude naam geldig) */
   X.allowed = function (o) {
     o = o || {};
-    return (o.servers | 0) > 0 && !o.kids && X.isEnabled(o.enabled);
+    return (o.servers | 0) > 0 && !o.kids && !o.strict && X.isEnabled(o.enabled);
   };
 
   // MARK: lijst van de server
@@ -56,7 +57,7 @@
     var sort = Number(it.sort);
     return {
       id: id, title: title, description: text(it.description, 2000),
-      cover: isHttps(it.cover) ? it.cover : '', video: it.video, videoHd: isHttps(it.videoHd) ? it.videoHd : null,
+      cover: isHttps(it.cover) ? it.cover : '', poster: isHttps(it.poster) ? it.poster : null, video: it.video, videoHd: isHttps(it.videoHd) ? it.videoHd : null,
       sort: isFinite(sort) ? sort : 100
     };
   };
@@ -119,7 +120,7 @@
   /** Serie voor Series: poster = cover, één seizoen met één aflevering "Aflevering 1" (= de mp4). */
   X.series = function (item, hd) {
     return {
-      id: X.channelId(item.id), title: item.title, poster: item.cover || null, plot: item.description || '', group: X.NAME,
+      id: X.channelId(item.id), title: item.title, poster: item.poster || item.cover || null, plot: item.description || '', group: X.NAME,
       _btv: { id: item.id, surface: 'series' },
       episodes: [{ id: X.channelId(item.id), season: 1, number: 1, title: '', streamURL: X.videoURL(item, hd) }]
     };
@@ -139,6 +140,70 @@
     if (item._btv) return item._btv;
     if (item.channel && item.channel._btv) return item.channel._btv;
     return null;
+  };
+
+  // MARK: lokale voortgang en Mijn lijst (alleen in deze browser; nooit via het account, TMDB of Trakt)
+
+  X.LOCAL_KEY = 'bingrtv.local.v1';
+  X.SAVE_EVERY = 10;
+  X.MIN_DURATION = 60;
+  X.SEEN_FRAC = 0.95;
+  X.MIN_FRAC = 0.02;
+  X.localEmpty = function () { return { v: 1, p: {}, seen: {}, list: {} }; };
+  function obj(o) { return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }
+  /** Bewaarde waarde naar een geldige staat (ongeldige delen vallen weg). */
+  X.localNormalize = function (raw) {
+    var r = obj(raw), out = X.localEmpty();
+    var p = obj(r.p);
+    Object.keys(p).forEach(function (id) {
+      var e = obj(p[id]);
+      if (e.pos >= 0 && e.dur >= X.MIN_DURATION && e.pos < e.dur) out.p[id] = { pos: +e.pos, dur: +e.dur, at: +e.at || 0 };
+    });
+    ['seen', 'list'].forEach(function (k) { var o = obj(r[k]); Object.keys(o).forEach(function (id) { if (isFinite(+o[id])) out[k][id] = +o[id]; }); });
+    return out;
+  };
+  /**
+   * Voortgang bijwerken (nieuwe staat; de oude blijft ongemoeid). Video korter dan 60 s of minder dan 2% = niets bewaren,
+   * 95% of meer = gezien (voortgang weg), anders bewaren.
+   */
+  X.progressUpdate = function (st, id, pos, dur, now) {
+    var out = X.localNormalize(st);
+    if (!id || !(dur >= X.MIN_DURATION) || !isFinite(dur) || !(pos >= 0)) return { state: out, action: 'skip' };
+    var f = pos / dur;
+    if (f >= X.SEEN_FRAC) { delete out.p[id]; out.seen[id] = now; return { state: out, action: 'seen' }; }
+    if (f < X.MIN_FRAC) return { state: out, action: 'skip' };
+    out.p[id] = { pos: pos, dur: dur, at: now };
+    return { state: out, action: 'saved' };
+  };
+  /** Waar hervatten (seconden), anders 0. */
+  X.resumeAt = function (st, id) { var e = obj(obj(st).p)[id]; return e && e.pos > 5 ? e.pos : 0; };
+  /** Onafgemaakte items die nog in de lijst van de server staan, laatst bekeken eerst (hooguit max). */
+  X.continueItems = function (st, items, max) {
+    var p = obj(obj(st).p), byId = Object.create(null);
+    (items || []).forEach(function (it) { byId[it.id] = it; });
+    return Object.keys(p).filter(function (id) { return byId[id] && p[id].pos > 0; })
+      .sort(function (a, b) { return (p[b].at || 0) - (p[a].at || 0); }).slice(0, max || 20)
+      .map(function (id) { return { item: byId[id], pos: p[id].pos, dur: p[id].dur, fraction: p[id].pos / p[id].dur }; });
+  };
+  X.inList = function (st, id) { return !!obj(obj(st).list)[id]; };
+  X.toggleList = function (st, id, now) {
+    var out = X.localNormalize(st);
+    if (out.list[id]) delete out.list[id]; else out.list[id] = now;
+    return out;
+  };
+  /** Mijn lijst-items die nog in de lijst staan, laatst toegevoegd eerst. */
+  X.listItems = function (st, items) {
+    var l = obj(obj(st).list);
+    return (items || []).filter(function (it) { return l[it.id]; }).sort(function (a, b) { return l[b.id] - l[a.id]; });
+  };
+  /** Items die niet meer in de lijst staan opruimen; een lege of mislukte lijst (geen items) wist nooit iets. */
+  X.prune = function (st, items) {
+    var out = X.localNormalize(st);
+    if (!items || !items.length) return out;
+    var ok = Object.create(null);
+    items.forEach(function (it) { ok[it.id] = 1; });
+    ['p', 'seen', 'list'].forEach(function (k) { Object.keys(out[k]).forEach(function (id) { if (!ok[id]) delete out[k][id]; }); });
+    return out;
   };
 
   // MARK: apparaat en platform voor de sessie-events
