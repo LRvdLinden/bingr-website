@@ -338,8 +338,12 @@
   /** build 226: de kanalen van BingrTV (leeg als het uit staat, in een kinderprofiel of zonder server). */
   function btvList() { return B.b226ui ? B.b226ui.channels() : []; }
   function catchupLabel() { return B.lang === 'nl' ? 'Terugkijken' : L('Catch-up'); }
+  /** build 227: in elke andere categorie staat de eerste BingrTV-zender vastgepind bovenaan. */
   function channelsFor(key) {
     if (key === B.b226.KEY) return btvList();
+    return B.b226ui ? B.b226ui.pin(channelsForBase(key)) : channelsForBase(key);
+  }
+  function channelsForBase(key) {
     if (key === B.b194.KEY) return catchupList();
     if (key === '@fav') return B.xs.listTiles('favorites', 'channel').map(function (x) { return x.item; });
     if (key === '@recent') return B.xs.listTiles('recentChannels', 'channel').map(function (x) { return x.item; });

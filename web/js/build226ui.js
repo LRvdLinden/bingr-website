@@ -98,7 +98,7 @@
   };
   UI.inList = function (id) { return X.inList(loadLocal(), id); };
   UI.toggleList = function (id) { local = X.toggleList(loadLocal(), id, Date.now()); saveLocal(); B.emit('bingrtv'); return X.inList(local, id); };
-  /** Kaarten voor de rij Verder kijken (leeg als BingrTV niet beschikbaar is). */
+  /** Onafgemaakte BingrTV-items als kaarten (2:3-poster of cover, voortgangsbalk); elke kaart draagt _at (laatst bekeken). */
   UI.continueCards = function () {
     if (!UI.available() || !st.list) return [];
     return X.continueItems(loadLocal(), st.list.items, 20).map(function (c) {
@@ -107,14 +107,27 @@
       bar.firstChild.style.width = Math.round(c.fraction * 100) + '%';
       var card = h('a.card.btv-card', { href: UI.link(it), 'aria-label': it.title + ', ' + X.NAME }, [h('div.card-img', [U.img(poster, 'poster', it.title), bar]), h('div.card-title', it.title)]);
       card.addEventListener('click', function (e) { e.preventDefault(); UI.playSeries(it); });
+      card._at = (loadLocal().p[it.id] || {}).at || 0;
       return card;
     });
   };
-  /** Rij Verder kijken met een BingrTV-logo, of null. */
-  UI.continueRow = function () {
-    var cards = UI.continueCards();
-    if (!cards.length) return null;
-    return U.row(h('span.btv-rowtitle', [h('span', L('Continue watching') + '  '), UI.logoImg('row'), h('span.btv-sr', X.NAME)]), cards);
+  /** Rij BingrTV op Home: alle zichtbare items in de volgorde van het beheer, met het logo als titel. */
+  UI.homeRow = function () {
+    var list = UI.series();
+    if (!list.length) return null;
+    return U.row(h('span.btv-rowtitle', [UI.logoImg('row'), h('span.btv-sr', X.NAME)]), list.map(UI.card), null, R.link(['series', X.KEY]));
+  };
+  /** Eerste BingrTV-zender vastgepind bovenaan een zenderlijst (niet in de categorie BingrTV zelf; nooit dubbel). */
+  UI.pin = function (list) {
+    var ch = UI.channels();
+    if (!ch.length || !list) return list;
+    return X.pinFirst(ch[0], list);
+  };
+  /** Zaplijst voor de speler: BingrTV zapt binnen BingrTV; een gewone zender zapt zonder de vastgepinde BingrTV-zender. */
+  UI.zapList = function (item, list) {
+    if (!list || !list.length) return list;
+    if (X.infoOf(item)) return UI.channels().length ? UI.channels() : list;
+    return list.filter(function (c) { return !(c && c._btv); });
   };
   /** Series (kaarten) van Mijn lijst. */
   UI.listSeries = function () {
@@ -156,6 +169,10 @@
   UI.playChannel = function (ch, list) { UI.refresh(false).then(function () { B.player.playChannel(ch, list); }); };
 
   S.navOwner.btv = 'series';
+  function shareBtn(it) {
+    var d = X.shareData(it, function (t) { return L('Series tip: %@', t); });
+    return d && B.titleLink ? U.button(L('Share'), function () { B.titleLink.sharePayload(d); }, { icon: 'share' }) : null;
+  }
   S.pages.btv = function (r) {
     var id = r.parts[1] || '';
     var el = h('div.page.detail.btv-page');
@@ -166,7 +183,8 @@
       var it = st.byId[id];
       if (!it) {
         el.appendChild(h('div.state', [U.spinner ? U.spinner() : null, h('p.muted', L('Loading…'))]));
-        UI.refresh(true).then(function () { if (!st.byId[id]) { U.clear(el); el.appendChild(h('div.state', [h('p.muted', L('This title could not be loaded.'))])); } });
+        // onbekend of niet zichtbaar (ook een gedeelde link van iemand anders): stil naar Home
+        UI.refresh(true).then(function () { if (st.byId[id]) draw(); else R.go('/home', true); }, function () { R.go('/home', true); });
         return;
       }
       pg.title = it.title;
@@ -178,7 +196,7 @@
       el.appendChild(h('div.btv-hero', [poster, h('div.btv-info', [
         UI.logoImg('hero'), h('h1.btv-title', it.title),
         it.description ? h('p.btv-desc', it.description) : null,
-        h('div.btv-acts', [play, U.plusCheckButton('mylist', L('My List'), UI.inList(it.id), function () { return UI.toggleList(it.id); })])])]));
+        h('div.btv-acts', [play, U.plusCheckButton('mylist', L('My List'), UI.inList(it.id), function () { return UI.toggleList(it.id); }), shareBtn(it)])])]));
       el.appendChild(h('h2.row-title.btv-season', L('Season %d', 1)));
       el.appendChild(h('div.btv-eps', [ep]));
     }
@@ -252,6 +270,17 @@
         if (el.parentNode) el.parentNode.removeChild(el);
       }
     };
+  };
+
+  // MARK: onafgemaakte BingrTV-items zitten in de gewone Verder kijken-rij (Home en Mijn Bingr), op laatst-bekeken-volgorde
+
+  var baseContinue = S.continueCards;
+  S.continueCardsPlain = baseContinue; // zonder BingrTV: alleen dit telt voor het slot van Verder kijken (geen Lifetime nodig voor BingrTV-voortgang alleen)
+  S.continueCards = function (max) {
+    max = max || 20;
+    var cards = baseContinue(max), mine = UI.continueCards();
+    if (!mine.length) return cards;
+    return X.mergeByTime(cards, mine).slice(0, max);
   };
 
   // MARK: start en wissels

@@ -821,14 +821,15 @@
       ]);
     }
     function continueRow() {
-      // build 226: BingrTV (lokale voortgang) eerst, gevolgd door de gewone rij
-      var bt = B.b226ui ? B.b226ui.continueRow() : null, main = continueMainRow();
+      // build 227: de rij BingrTV (alle items) staat direct na Verder kijken, of bovenaan als die er niet is
+      // (onafgemaakte BingrTV-items zitten gemengd in Verder kijken zelf, zie build226ui.js)
+      var bt = B.b226ui ? B.b226ui.homeRow() : null, main = continueMainRow();
       if (!bt) return main;
-      return main ? h('div.rowgroup', [bt, main]) : bt;
+      return main ? h('div.rowgroup', [main, bt]) : bt;
     }
     function continueMainRow() {
       // build 157: Verder kijken hoort bij Lifetime; de voortgang wordt wel bewaard en gesynct (slotrij als er iets te hervatten is)
-      if (!B.plan.has('continue_watching')) return S.continueCards(1).length ? B.plan.lockedRow('continue_watching', L('Continue watching')) : null;
+      if (!B.plan.has('continue_watching')) return (S.continueCardsPlain || S.continueCards)(1).length ? B.plan.lockedRow('continue_watching', L('Continue watching')) : null;
       // build 128: over alle servers (xs.js)
       if (B.xs) return U.row(L('Continue watching'), S.continueCards(20));
       var lib = Lib.lib, cards = [];
@@ -1435,10 +1436,15 @@
       (B.xs.libs(null) || []).forEach(function (v) { if (v && v !== Lib.lib) lists.push(v.channels || []); });
       return B.b194.channels(lists, B.xs.chanKey);
     }
+    // build 227: in elke andere categorie dan BingrTV staat de eerste BingrTV-zender vastgepind bovenaan
     function channelsFor(key) {
+      if (key === B.b226.KEY) return btvChannels();
+      return btvPinned(channelsForBase(key));
+    }
+    function btvPinned(list) { return B.b226ui ? B.b226ui.pin(list) : list; }
+    function channelsForBase(key) {
       var lib = Lib.lib;
       if (key === B.b194.KEY) return catchupList();
-      if (key === B.b226.KEY) return btvChannels();
       function fromKeys(keys) {
         var out = [];
         keys.forEach(function (k) {

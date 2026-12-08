@@ -480,6 +480,12 @@
    */
   B.player.open = function (item, ctx) {
     ctx = ctx || {};
+    // build 227: de vastgepinde BingrTV-zender staat niet dubbel in zappen en volgende zender
+    if (ctx.channels && B.b226ui && item && (item.channel || item.type === 'live')) {
+      ctx.channels = B.b226ui.zapList(item, ctx.channels);
+      var ci = item.channel || {};
+      for (var zi = 0; zi < ctx.channels.length; zi++) if (ctx.channels[zi] === ci || ctx.channels[zi].id === ci.id) { ctx.index = zi; break; }
+    }
     // build 97: opnieuw openen vanuit de speler (bv. "Vanaf het begin" bij live): de bestaande geschiedenisregel van
     // de speler vervangen in plaats van een tweede toe te voegen (anders een dode Terug-stap)
     var reopened = !!B.player.current;

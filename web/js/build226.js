@@ -99,6 +99,14 @@
   X.videoURL = function (item, hd) { return hd && item && item.videoHd ? item.videoHd : (item ? item.video : ''); };
 
   /** Is dit een (ondertekende) link van BingrTV? Dan speelt de speler hem direct af (https, nooit via de proxy). */
+  /** Deellink van een BingrTV-serie (build 227): de deelpagina op bingr.online met het item-id. */
+  X.SHARE_PAGE = 'https://bingr.online/titel/';
+  X.shareURL = function (id) { return X.SHARE_PAGE + '?btv=' + encodeURIComponent(String(id || '')); };
+  /** {title, text, url} voor navigator.share; textFn(titel) geeft de tekst (vertaald), of null zonder item. */
+  X.shareData = function (item, textFn) {
+    if (!item || !item.id || !item.title) return null;
+    return { title: item.title, text: textFn ? textFn(item.title) : item.title, url: X.shareURL(item.id) };
+  };
   X.isTVUrl = function (url) {
     var m = /^https:\/\/([^\/?#:@]+)(?::\d+)?\//i.exec(String(url || ''));
     return !!m && m[1].toLowerCase() === X.HOST;
@@ -204,6 +212,22 @@
     items.forEach(function (it) { ok[it.id] = 1; });
     ['p', 'seen', 'list'].forEach(function (k) { Object.keys(out[k]).forEach(function (id) { if (!ok[id]) delete out[k][id]; }); });
     return out;
+  };
+
+  /** Eerste BingrTV-zender vastgepind bovenaan een lijst (zonder dubbele, de lijst zelf blijft ongemoeid). */
+  X.pinFirst = function (ch, list) {
+    if (!ch) return list;
+    return [ch].concat((list || []).filter(function (c) { return c !== ch && !(c && c.id === ch.id); }));
+  };
+  /**
+   * Twee lijsten kaarten mengen op laatst bekeken (veld _at, nieuwste eerst). Kaarten zonder _at (bv. nieuwe afleveringen)
+   * blijven in hun eigen volgorde achteraan; gelijke tijden houden de volgorde (eerst de gewone kaarten).
+   */
+  X.mergeByTime = function (a, b) {
+    var all = (a || []).map(function (c, i) { return { c: c, i: i }; }).concat((b || []).map(function (c, i) { return { c: c, i: 1e6 + i }; }));
+    var timed = all.filter(function (e) { return e.c._at > 0; }).sort(function (x, y) { return (y.c._at - x.c._at) || (x.i - y.i); });
+    var plain = all.filter(function (e) { return !(e.c._at > 0); }).sort(function (x, y) { return x.i - y.i; });
+    return timed.concat(plain).map(function (e) { return e.c; });
   };
 
   // MARK: apparaat en platform voor de sessie-events

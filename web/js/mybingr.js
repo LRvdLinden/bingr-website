@@ -152,7 +152,13 @@
   S.continueNotDone = notDone;
   S.continueCards = function (max) {
     // build 128: over alle servers
-    if (B.xs) return B.xs.continueEntries((max || 20) + 10).filter(notDone).slice(0, max || 20).map(function (c) { return contCard(c); });
+    if (B.xs) return B.xs.continueEntries((max || 20) + 10).filter(notDone).slice(0, max || 20).map(function (c) {
+      var card = contCard(c);
+      // build 227: laatst bekeken (voor het mengen met lokale BingrTV-items)
+      var at = 0; (c.keys || []).forEach(function (k) { var pr = D.progress(k); if (pr && pr.updated > at) at = pr.updated; });
+      card._at = at;
+      return card;
+    });
     var lib = Lib.lib, out = [];
     var byTitle = Lib.memo('seriesByTitle', function () { var m = {}; lib.series.forEach(function (s) { if (!m[s.title]) m[s.title] = s; }); return m; });
     var seen = {}, seriesKeys = {};
@@ -710,7 +716,7 @@
       U.clear(rowsBox);
       var lib = Lib.lib;
       var src = srcId();
-      var cont = S.continueCards(20);
+      var cont = B.plan.has('continue_watching') ? S.continueCards(20) : (S.continueCardsPlain || S.continueCards)(20);
       // build 157: Verder kijken hoort bij Lifetime (voortgang blijft bewaard en gesynct)
       if (cont.length) rowsBox.appendChild(B.plan.has('continue_watching') ? U.row(L('Continue watching'), cont) : B.plan.lockedRow('continue_watching', L('Continue watching')));
       var my = S.myListItems();

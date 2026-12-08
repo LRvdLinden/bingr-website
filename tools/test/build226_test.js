@@ -178,4 +178,30 @@ assert.ok(X.allowed({ servers: 1, strict: false, enabled: true }));
   assert.deepStrictEqual(X.localNormalize('rommel'), X.localEmpty()); assert.deepStrictEqual(X.localNormalize({ p: { x: { pos: 'a', dur: 5 } } }).p, {});
   assert.strictEqual(X.LOCAL_KEY, 'bingrtv.local.v1');
 }
+// MARK: build 227: vastpinnen en mengen
+{
+  const c0 = { id: 'btv:1' }, a = { id: 'x' }, b = { id: 'y' };
+  assert.deepStrictEqual(X.pinFirst(c0, [a, b]).map((c) => c.id), ['btv:1', 'x', 'y'], 'eerste BingrTV-zender bovenaan');
+  assert.deepStrictEqual(X.pinFirst(c0, [a, { id: 'btv:1' }, b]).map((c) => c.id), ['btv:1', 'x', 'y'], 'nooit dubbel');
+  assert.deepStrictEqual(X.pinFirst(c0, []).map((c) => c.id), ['btv:1'], 'ook in een lege categorie');
+  const ina = [a, b], out = X.pinFirst(c0, ina); assert.strictEqual(ina.length, 2, 'de lijst zelf blijft ongemoeid'); assert.notStrictEqual(out, ina);
+  assert.strictEqual(X.pinFirst(null, ina), ina, 'zonder BingrTV niets veranderen');
+  const k = (id, at) => ({ id, _at: at });
+  const m = X.mergeByTime([k('n1', 50), k('n2', 10), k('new', 0)], [k('t1', 40), k('t2', 60)]);
+  assert.deepStrictEqual(m.map((c) => c.id), ['t2', 'n1', 't1', 'n2', 'new'], 'gemengd op laatst bekeken; kaarten zonder tijd achteraan');
+  assert.deepStrictEqual(X.mergeByTime([k('a', 5)], [k('b', 5)]).map((c) => c.id), ['a', 'b'], 'gelijke tijd: gewone kaart eerst');
+  assert.deepStrictEqual(X.mergeByTime(null, [k('b', 1)]).map((c) => c.id), ['b']);
+  const src = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
+  assert.ok(/B\.b226ui\.zapList\(item, ctx\.channels\)/.test(src), 'speler: zaplijst zonder dubbele BingrTV-zender');
+}
+// MARK: build 227: delen
+{
+  assert.strictEqual(X.shareURL('0b6c7c1e-1111-4222-8333-444455556666'), 'https://bingr.online/titel/?btv=0b6c7c1e-1111-4222-8333-444455556666');
+  assert.strictEqual(X.shareURL('a b&c'), 'https://bingr.online/titel/?btv=a%20b%26c', 'id wordt veilig gecodeerd');
+  const d = X.shareData({ id: 'u1', title: 'Noorse Kerst Lodge' }, (t) => 'Serietip: ' + t);
+  assert.deepStrictEqual(d, { title: 'Noorse Kerst Lodge', text: 'Serietip: Noorse Kerst Lodge', url: 'https://bingr.online/titel/?btv=u1' });
+  assert.strictEqual(X.shareData(null), null); assert.strictEqual(X.shareData({ id: 'x' }), null);
+  const ui = fs.readFileSync(path.join(WEB, 'build226ui.js'), 'utf8');
+  assert.ok(/B\.titleLink\.sharePayload\(d\)/.test(ui) && /R\.go\('\/home', true\)/.test(ui), 'deelknop en stil naar Home bij onbekend item');
+}
 console.log('build226_test: ok');

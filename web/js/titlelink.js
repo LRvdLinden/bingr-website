@@ -232,8 +232,9 @@
     copyText(url).then(function () { B.ui.toast(L('Link copied')); }, function () { B.ui.toast(L('Couldn’t copy the link.')); });
   }
   /** Delen met het deelmenu van het apparaat (navigator.share), anders de link kopiëren. Meteen bij de klik (gebruikersactie). */
-  T.share = function (x, type, tmdbHint) {
-    var d = T.shareData(x, type, tmdbHint);
+  T.share = function (x, type, tmdbHint) { T.sharePayload(T.shareData(x, type, tmdbHint)); };
+  /** Build 227: deelt een kant-en-klare {title, text, url} (ook BingrTV-series, zie build226ui.js). */
+  T.sharePayload = function (d) {
     if (!d) return;
     var can = typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(d));
     if (can) {
