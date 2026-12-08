@@ -7,6 +7,7 @@
 // openbare Supabase-functie title-meta (iptv-ios-appletv, docs/NEWSLETTER.md "Deelpreview"); de TMDB-sleutel staat alleen
 // daar. Korte timeout, 1 dag cache in een tmp-bestand; lukt het niet, dan de algemene Bingr-preview.
 declare(strict_types=1);
+require_once __DIR__ . '/btv-lib.php';
 
 const SITE = 'https://bingr.online';
 const FALLBACK_IMG = SITE . '/assets/img/nl/tv_home.jpg';
@@ -38,6 +39,11 @@ $id = is_string($id) && preg_match('/^[1-9]\d{0,9}$/', $id) ? $id : '';
 $q = isset($_GET['q']) && is_string($_GET['q']) ? clean($_GET['q'], 200) : '';
 $y = isset($_GET['y']) && is_string($_GET['y']) && preg_match('/^(18|19|20|21)\d{2}$/', $_GET['y']) ? $_GET['y'] : '';
 $valid = $type !== '' && ($id !== '' || $q !== '');
+
+// Build 227: ?btv=<uuid> = deelpagina van een BingrTV-serie (eigen content van Bingr). Titel en omschrijving komen uit de functie
+// bingrtv (action share, zie btv-lib.php); onbekend of niet zichtbaar = algemene Bingr-pagina. Zie ook btv-og.php (de cover).
+$isBtv = isset($_GET['btv']);
+$btvId = $isBtv ? btv_uuid($_GET['btv']) : '';
 
 // taal van de server-side tekst (tags): ?lang=, anders Accept-Language, anders nl. De pagina wisselt zelf met site.js.
 $ql = isset($_GET['lang']) && is_string($_GET['lang']) ? strtolower($_GET['lang']) : '';
@@ -99,7 +105,9 @@ function fetch_meta(string $type, string $id, string $q, string $y): ?array {
   return $ok ? $m : null;
 }
 
-$meta = $valid ? fetch_meta($type, $id, $q, $y) : null;
+$btv = $btvId !== '' ? btv_meta($btvId) : null;
+if ($isBtv) { $type = 'tv'; $valid = $btv !== null; }
+$meta = $valid && !$isBtv ? fetch_meta($type, $id, $q, $y) : null;
 
 // --- teksten ---
 $T = [
@@ -111,7 +119,10 @@ $T = [
     'desc' => 'Bekijk %s in Bingr, de IPTV-speler voor je eigen abonnement op iPhone, iPad, Apple TV, Mac, Android, Windows en in je browser.',
     'genTitle' => 'Bingr: IPTV-speler voor je eigen abonnement',
     'genDesc' => 'Speel je eigen IPTV-abonnement af op iPhone, iPad, Apple TV, Mac, Android, Windows en in je browser.',
-    'badTitle' => 'Link onvolledig', 'badText' => 'Deze link mist gegevens. Open Bingr en zoek de titel zelf op.', 'poster' => 'Poster van %s'],
+    'badTitle' => 'Link onvolledig', 'badText' => 'Deze link mist gegevens. Open Bingr en zoek de titel zelf op.', 'poster' => 'Poster van %s',
+    'btv' => 'BingrTV', 'btvBadTitle' => 'Titel niet gevonden', 'btvBadText' => 'Deze BingrTV-titel is niet (meer) beschikbaar. Open Bingr en kijk wat er nu op BingrTV staat.',
+    'btvDesc' => 'Kijk %s op BingrTV in Bingr, gratis eigen content van Bingr op iPhone, iPad, Apple TV, Mac, Android, Windows en in je browser.',
+    'btvNote' => 'BingrTV is eigen content van Bingr en is te zien in de Bingr-apps en in de webspeler. Het staat in de categorie BingrTV bij Live TV en Series.'],
   'en' => ['movie' => 'Movie', 'tv' => 'Series', 'openApp' => 'Open in Bingr', 'openWeb' => 'Watch in your browser',
     'appHint' => "App didn't open?", 'appLink' => 'Use this link',
     'note' => "Bingr doesn't provide any movies or series itself: whether you can watch this title depends on your own IPTV subscription, playlist or media server.",
@@ -120,14 +131,19 @@ $T = [
     'desc' => 'Watch %s in Bingr, the IPTV player for your own subscription on iPhone, iPad, Apple TV, Mac, Android, Windows and in your browser.',
     'genTitle' => 'Bingr: IPTV player for your own subscription',
     'genDesc' => 'Play your own IPTV subscription on iPhone, iPad, Apple TV, Mac, Android, Windows and in your browser.',
-    'badTitle' => 'Incomplete link', 'badText' => 'This link is missing information. Open Bingr and search for the title yourself.', 'poster' => 'Poster of %s'],
+    'badTitle' => 'Incomplete link', 'badText' => 'This link is missing information. Open Bingr and search for the title yourself.', 'poster' => 'Poster of %s',
+    'btv' => 'BingrTV', 'btvBadTitle' => 'Title not found', 'btvBadText' => 'This BingrTV title is no longer available. Open Bingr and see what is on BingrTV now.',
+    'btvDesc' => 'Watch %s on BingrTV in Bingr, original content from Bingr on iPhone, iPad, Apple TV, Mac, Android, Windows and in your browser.',
+    'btvNote' => 'BingrTV is original content from Bingr and can be watched in the Bingr apps and in the web player. You will find it in the BingrTV category under Live TV and Series.'],
 ];
 
 $year = $meta['year'] ?? ($y !== '' ? (int)$y : null);
 $name = ['nl' => $meta['title']['nl'] ?? $q, 'en' => $meta['title']['en'] ?? $q];
+if ($isBtv && $btv) { $name = ['nl' => $btv['title'], 'en' => $btv['title']]; $year = null; }
 foreach (['nl', 'en'] as $l) if ($name[$l] === '') $name[$l] = $type !== '' ? $T[$l][$type] : 'Bingr';
 $full = fn(string $l) => $name[$l] . ($year ? " ($year)" : '');
 $over = ['nl' => $meta['overview']['nl'] ?? '', 'en' => $meta['overview']['en'] ?? ''];
+if ($isBtv && $btv) $over = ['nl' => $btv['description'], 'en' => $btv['description']];
 
 // canonieke link: de gedeelde link zelf (type, id, titel, jaar), zonder lang
 $canon = SITE . '/titel/' . ($valid ? '?' . qs(['type' => $type, 'id' => $id, 'q' => $q !== '' ? $q : ($meta['title']['en'] ?? ''), 'y' => $year ? (string)$year : '']) : '');
@@ -135,19 +151,25 @@ $tmdbId = $id !== '' ? $id : (isset($meta['id']) ? (string)$meta['id'] : '');
 $app = 'bingr://title?' . qs(['type' => $type, 'id' => $tmdbId, 'q' => $q !== '' ? $q : ($meta['title']['nl'] ?? '')]);
 $web = '../web/#/titel?' . qs(['type' => $type, 'id' => $tmdbId, 'q' => $q !== '' ? $q : ($meta['title']['nl'] ?? ''), 'y' => $year ? (string)$year : '']);
 
+if ($isBtv && $valid) {
+  $canon = SITE . '/titel/?btv=' . $btvId;
+  $app = 'bingr://bingrtv?id=' . $btvId;
+  $web = '../web/#/btv/' . $btvId;
+}
 if ($valid) {
   $ogTitle = $full($lang);
-  $ogDesc = $over[$lang] !== '' ? short($over[$lang], 200) : sprintf($T[$lang]['desc'], $full($lang));
+  $ogDesc = $over[$lang] !== '' ? short($over[$lang], 200) : sprintf($T[$lang][$isBtv ? 'btvDesc' : 'desc'], $full($lang));
 } else {
   $ogTitle = $T[$lang]['genTitle'];
   $ogDesc = $T[$lang]['genDesc'];
 }
 $backdrop = $meta['backdrop'] ?? null;
 $poster = $meta['poster'] ?? null;
-if ($backdrop) { $img = $backdrop; $iw = 1280; $ih = 720; }
+if ($isBtv && $valid) { $img = SITE . '/titel/btv-og.php?id=' . $btvId; $iw = 1280; $ih = 720; $backdrop = $img; $poster = null; }
+elseif ($backdrop) { $img = $backdrop; $iw = 1280; $ih = 720; }
 elseif ($poster) { $img = $poster; $iw = 780; $ih = 1170; }
 else { $img = FALLBACK_IMG; $iw = 1400; $ih = 788; }
-$ogType = !$meta ? 'website' : ($type === 'tv' ? 'video.tv_show' : 'video.movie');
+$ogType = $isBtv ? ($valid ? 'video.tv_show' : 'website') : (!$meta ? 'website' : ($type === 'tv' ? 'video.tv_show' : 'video.movie'));
 
 header('Content-Type: text/html; charset=utf-8');
 header('X-Robots-Tag: noindex, nofollow');
@@ -247,7 +269,7 @@ header('Vary: Accept-Language');
 <main class="tl-bad"><div class="wrap"><div class="panel authcard titel done">
   <div class="big" aria-hidden="true">!</div>
   <?php foreach (['nl', 'en'] as $l): ?><div data-l="<?= $l ?>"<?= $l !== $lang ? ' hidden' : '' ?>>
-    <h1><?= h($T[$l]['badTitle']) ?></h1><p><?= h($T[$l]['badText']) ?></p>
+    <h1><?= h($T[$l][$isBtv ? 'btvBadTitle' : 'badTitle']) ?></h1><p><?= h($T[$l][$isBtv ? 'btvBadText' : 'badText']) ?></p>
     <a class="btn red full" href="../web/"><?= h($T[$l]['openWeb']) ?></a>
   </div><?php endforeach; ?>
 </div></div></main>
@@ -259,7 +281,7 @@ header('Vary: Accept-Language');
     <?php if ($poster): ?><img class="tl-poster" src="<?= h($poster) ?>" alt="<?= h(sprintf($T[$lang]['poster'], $name[$lang])) ?>" width="780" height="1170" decoding="async"><?php endif; ?>
     <div class="tl-info">
     <?php foreach (['nl', 'en'] as $l): ?><div data-l="<?= $l ?>"<?= $l !== $lang ? ' hidden' : '' ?>>
-      <p class="tl-kind"><span class="pill"><?= h($T[$l][$type]) ?></span><?php if ($year): ?><span><?= $year ?></span><?php endif; ?></p>
+      <p class="tl-kind"><span class="pill"><?= h($T[$l][$isBtv ? 'btv' : $type]) ?></span><?php if ($year): ?><span><?= $year ?></span><?php endif; ?></p>
       <h1><?= h($name[$l]) ?></h1>
       <?php if ($over[$l] !== ''): ?><p class="ov"><?= h($over[$l]) ?></p><?php endif; ?>
       <div class="tl-acts">
@@ -273,7 +295,7 @@ header('Vary: Accept-Language');
 </section>
 <section class="tl-body"><div class="wrap">
   <?php foreach (['nl', 'en'] as $l): ?><div data-l="<?= $l ?>"<?= $l !== $lang ? ' hidden' : '' ?>>
-    <p class="tl-note"><?= h($T[$l]['note']) ?></p>
+    <p class="tl-note"><?= h($T[$l][$isBtv ? 'btvNote' : 'note']) ?></p>
     <div class="tl-get">
       <h2><?= h($T[$l]['get']) ?></h2>
       <p><?= h($T[$l]['getSub']) ?></p>

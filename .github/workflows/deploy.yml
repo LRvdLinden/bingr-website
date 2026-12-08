@@ -120,6 +120,8 @@ jobs:
           node tools/test/build225_test.js
           # build 226: BingrTV (zichtbaarheid, lijst, kanaal/serie, 1080p, sessie-events, watermerk, categoriekeuze; build226_test)
           node tools/test/build226_test.js
+          # build 227: deelpagina en deelafbeelding van BingrTV (titel/index.php?btv=, titel/btv-og.php; php -S met neppe functie)
+          node tools/test/btvshare_test.js
           node tools/test/sport_test.js
           node --expose-gc tools/test/longtask_test.js
           node --expose-gc tools/test/bigserver_test.js
@@ -418,6 +420,11 @@ jobs:
               grep -qF "$t" /tmp/og.html || { echo "::warning::/titel/ mist voor ${ua%% *}: ${t%%\"*} (terugval op de algemene preview?)"; }
             done
           done
+          # build 227: BingrTV-deelpagina en -afbeelding bestaan en geven bij een onbekend item de algemene Bingr-pagina/-afbeelding
+          curl -s --max-time 20 "https://bingr.online/titel/?btv=00000000-0000-4000-8000-000000000000" -o /tmp/btv.html; grep -q '<?php' /tmp/btv.html && { echo "::error::/titel/?btv= geeft de PHP-broncode"; bad=1; }
+          grep -q 'og:title" content="Bingr' /tmp/btv.html && echo "::notice::/titel/?btv= onbekend item: algemene Bingr-pagina" || echo "::warning::/titel/?btv= gaf geen algemene Bingr-pagina"
+          bc=$(curl -s --max-time 20 -o /dev/null -w '%{http_code} %{content_type}' "https://bingr.online/titel/btv-og.php?id=00000000-0000-4000-8000-000000000000" || true)
+          case "$bc" in "200 image/jpeg"*) echo "::notice::/titel/btv-og.php bereikbaar (algemene afbeelding voor onbekend item)" ;; *) echo "::warning::/titel/btv-og.php gaf '$bc' in plaats van 200 image/jpeg" ;; esac
           curl -s --max-time 20 "https://bingr.online/titel/?type=nope" | grep -q 'og:title" content="Bingr' && echo "::notice::/titel/ ongeldige link: algemene Bingr-preview" || echo "::warning::/titel/ ongeldige link gaf geen algemene preview"
           want=$(grep -o '<span data-build>[^<]*' index.html | sed 's/<span data-build>//' | head -1)
           # build 196: de host gaf soms tijdelijk HTTP 200 met een lege body (bij build 195 ook op /titel/ en de andere
