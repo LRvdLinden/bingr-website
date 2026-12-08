@@ -635,9 +635,9 @@
       menu.appendChild(it);
     });
     // build 224: serverlijst (alleen bij 2 of meer servers): vinkje bij de actieve, één tik = wisselen, dezelfde logica als
-    // Instellingen > Servers (chooseServer): D.setActiveSource + Lib.select. Elk profiel (ook een kinderprofiel) ziet alle
-    // servers van het account (build 130); er zijn geen per-profiel verborgen servers.
-    if (D.sources.length >= 2) {
+    // Instellingen > Servers (chooseServer): D.setActiveSource + Lib.select. Niet in een kinderprofiel (Léon, 8-12-2026);
+    // andere profielen zien alle servers van het account (build 130).
+    if (D.sources.length >= 2 && !(cur && cur.kids)) {
       var actSrc = Lib.source, sg = h('div', { role: 'group', 'aria-label': L('Your servers') });
       sg.appendChild(h('div.menu-lbl', { 'aria-hidden': 'true' }, L('Your servers')));
       D.sources.forEach(function (s) {
