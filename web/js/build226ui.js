@@ -16,7 +16,7 @@
   /** Logo (SVG-bestand in web/img; relatief aan /web/). */
   UI.LOGO = 'img/bingrtv-logo.svg';
 
-  var st = { list: null, inflight: null, started: false, channels: [], series: [], byId: Object.create(null), hd: null };
+  var st = { list: null, inflight: null, started: false, channels: [], series: [], byId: Object.create(null), model: null, seriesById: Object.create(null), hd: null };
 
   // MARK: beschikbaar?
 
@@ -42,28 +42,39 @@
 
   // MARK: lijst
 
+  /** Label van een aflevering: "Seizoen 1 · Aflevering 2"; een losse video blijft "Aflevering 1". */
+  function epLabel(season, episode, loose) { return loose ? L('Episode 1') : X.episodeLabel(season, episode, L); }
+  UI.episodeLabel = function (season, episode) { return X.episodeLabel(season, episode, L); };
   function rebuild() {
-    var hd = UI.hd(), items = st.list ? st.list.items : [];
-    st.hd = hd;
-    st.byId = Object.create(null);
-    st.channels = items.map(function (it) { var c = X.channel(it, hd); c._item = it; st.byId[it.id] = it; return c; });
-    st.series = items.map(function (it) { var s = X.series(it, hd); s._item = it; return s; });
+    var hd = UI.hd(), model = X.model(st.list);
+    st.hd = hd; st.model = model; st.byId = model.byId; st.seriesById = Object.create(null);
+    st.channels = model.channels.map(function (it) { var c = X.channel(it, hd); c._item = it; return c; });
+    st.series = model.series.map(function (ms) {
+      var s = X.seriesOf(ms, hd, epLabel);
+      s._ms = ms; s._item = { id: ms.id, title: ms.title };
+      st.seriesById[ms.id] = s;
+      return s;
+    });
   }
-  function sig(list) { return list ? list.items.map(function (i) { return [i.id, i.title, i.cover, i.video, i.videoHd].join('|'); }).join('\n') : ''; }
+  function sig(list) {
+    if (!list) return '';
+    return list.items.map(function (i) { return [i.id, i.title, i.description, i.cover, i.poster, i.video, i.videoHd, i.live, i.inSeries, i.seriesId, i.season, i.episode].join('|'); }).join('\n') + '\n--\n' +
+      list.series.map(function (s) { return [s.id, s.title, s.description, s.cover, s.poster, s.sort].join('|'); }).join('\n');
+  }
   /** Lijst ophalen (alleen als beschikbaar). force = bij start of na een 403. */
   UI.refresh = function (force) {
     if (!UI.available()) return Promise.resolve(false);
     if (st.inflight) return st.inflight;
     if (!X.needsRefresh(st.list, Date.now(), force)) return Promise.resolve(false);
     var url = B.config.supabaseUrl + '/functions/v1/' + X.FUNCTION;
-    st.inflight = B.http(url, { method: 'POST', timeout: 15000, body: { action: 'list' },
+    st.inflight = B.http(url, { method: 'POST', timeout: 15000, body: X.listBody(),
       headers: { apikey: B.config.supabaseKey, 'Content-Type': 'application/json', Accept: 'application/json' } })
       .then(function (r) {
         var list = r && r.status === 200 ? X.parseList(r.json, Date.now()) : null;
         if (!list) return false;
         var changed = sig(list) !== sig(st.list);
         st.list = list;
-        local = X.prune(local, list.items); saveLocal();
+        local = X.prune(loadLocal(), list.items, list.series); saveLocal();
         if (changed || st.hd !== UI.hd()) { rebuild(); B.emit('bingrtv'); }
         return true;
       }, function () { return false; })
@@ -98,16 +109,18 @@
   };
   UI.inList = function (id) { return X.inList(loadLocal(), id); };
   UI.toggleList = function (id) { local = X.toggleList(loadLocal(), id, Date.now()); saveLocal(); B.emit('bingrtv'); return X.inList(local, id); };
-  /** Onafgemaakte BingrTV-items als kaarten (2:3-poster of cover, voortgangsbalk); elke kaart draagt _at (laatst bekeken). */
+  /** Onafgemaakte BingrTV-series als kaarten (serieposter, "S1 E2", voortgangsbalk van die aflevering); elke kaart draagt _at. */
   UI.continueCards = function () {
-    if (!UI.available() || !st.list) return [];
-    return X.continueItems(loadLocal(), st.list.items, 20).map(function (c) {
-      var it = c.item, poster = it.poster || it.cover;
+    if (!UI.available() || !st.model) return [];
+    return X.continueEntries(loadLocal(), st.model, 20).map(function (c) {
+      var ms = c.series, it = c.item, poster = ms.poster || ms.cover;
       var bar = h('div.card-progress', [h('div')]);
       bar.firstChild.style.width = Math.round(c.fraction * 100) + '%';
-      var card = h('a.card.btv-card', { href: UI.link(it), 'aria-label': it.title + ', ' + X.NAME }, [h('div.card-img', [U.img(poster, 'poster', it.title), bar]), h('div.card-title', it.title)]);
-      card.addEventListener('click', function (e) { e.preventDefault(); UI.playSeries(it); });
-      card._at = (loadLocal().p[it.id] || {}).at || 0;
+      var sub = ms.loose ? null : h('div.card-sub', X.shortLabel(it.season, it.episode));
+      var card = h('a.card.btv-card', { href: UI.link(ms), 'aria-label': ms.title + (ms.loose ? '' : ', ' + X.shortLabel(it.season, it.episode)) + ', ' + X.NAME },
+        [h('div.card-img', [U.img(poster, 'poster', ms.title), bar]), h('div.card-title', ms.title), sub]);
+      card.addEventListener('click', function (e) { e.preventDefault(); UI.playEpisode(ms, it); });
+      card._at = c.at || 0;
       return card;
     });
   };
@@ -131,9 +144,8 @@
   };
   /** Series (kaarten) van Mijn lijst. */
   UI.listSeries = function () {
-    if (!UI.available() || !st.list) return [];
-    var ids = X.listItems(loadLocal(), st.list.items).map(function (i) { return i.id; });
-    return ids.map(function (id) { return st.series.filter(function (s) { return s._item.id === id; })[0]; }).filter(Boolean);
+    if (!UI.available() || !st.model) return [];
+    return X.listSeries(loadLocal(), st.model).map(function (ms) { return st.seriesById[ms.id]; }).filter(Boolean);
   };
 
   // MARK: logo
@@ -157,48 +169,74 @@
     var title = h('span.btv-rowtitle', [UI.logoImg('row'), h('span.btv-sr', X.NAME)]);
     return U.row(title, list.map(UI.card), null, R.link(['series', X.KEY]));
   };
-  /** Speel de aflevering (serie) of het kanaal (Live TV) af; eerst de links zo nodig vernieuwen. */
-  UI.playSeries = function (it) {
-    UI.freshURL(it.id, it.video).then(function (u) {
-      var hd = UI.hd(), cur = st.byId[it.id] || it;
-      var item = X.episodeItem(cur, hd, L('Episode 1'));
+  /** Speel een aflevering (ms = model-serie) af met de afleveringen van de serie als wachtrij; eerst de links zo nodig vernieuwen. */
+  UI.playEpisode = function (ms, ep) {
+    UI.freshURL(ep.id, ep.video).then(function (u) {
+      var hd = UI.hd(), curMs = (st.model && st.model.seriesById[ms.id]) || ms, cur = st.byId[ep.id] || ep;
+      var s = X.seriesOf(curMs, hd, epLabel), hit = null;
+      s.episodes.forEach(function (e) { if (e._btv.id === cur.id) hit = e; });
+      if (!hit) return;
+      var item = hit._item;
       if (u) item.streamURL = u;
-      B.player.open(item, {});
+      B.player.open(item, s.episodes.length > 1 ? { episodes: s.episodes } : {});
     });
   };
   UI.playChannel = function (ch, list) { UI.refresh(false).then(function () { B.player.playChannel(ch, list); }); };
 
   S.navOwner.btv = 'series';
   function shareBtn(it) {
+    // serie-uuid, of de video-uuid bij een losse video (build 228)
     var d = X.shareData(it, function (t) { return L('Series tip: %@', t); });
     return d && B.titleLink ? U.button(L('Share'), function () { B.titleLink.sharePayload(d); }, { icon: 'share' }) : null;
   }
+  /** Rij van één aflevering op de seriepagina: nummer, afleveringscover, titel, label, beschrijving, voortgang en gezien. */
+  function episodeRow(ms, it, local) {
+    var pr = local.p[it.id], seen = !!local.seen[it.id];
+    var title = ms.loose ? L('Episode 1') : it.title;
+    var kids = [h('span.btv-ep-n', String(ms.loose ? 1 : it.episode))];
+    if (!ms.loose) kids.push(h('div.btv-ep-img', [U.img(it.cover, 'still', it.title), seen ? U.icon('checkCircleFill', 'btv-ep-seen') : null]));
+    var txt = [h('span.btv-ep-t', title)];
+    if (!ms.loose) txt.push(h('span.btv-ep-l.muted.small', X.episodeLabel(it.season, it.episode, L)));
+    if (!ms.loose && it.description) txt.push(h('span.btv-ep-d.muted.small', it.description));
+    if (pr && pr.dur > 0) {
+      var bar = h('span.card-progress.inline', [h('div')]);
+      bar.firstChild.style.width = Math.round(Math.max(0, Math.min(1, pr.pos / pr.dur)) * 100) + '%';
+      txt.push(bar);
+    }
+    kids.push(h('span.btv-ep-txt', txt));
+    kids.push(U.icon('play', 'btv-ep-ic'));
+    var b = h('button.btv-ep', { type: 'button', 'aria-label': (ms.loose ? L('Season %d', 1) + ', ' : X.episodeLabel(it.season, it.episode, L) + ', ') + title }, kids);
+    b.addEventListener('click', function () { UI.playEpisode(ms, it); });
+    return b;
+  }
   S.pages.btv = function (r) {
-    var id = r.parts[1] || '';
+    var key = r.parts[1] || '';
     var el = h('div.page.detail.btv-page');
     var pg = { el: el, title: X.NAME };
     function draw() {
       U.clear(el);
       if (!UI.available()) { R.go('/home', true); return; }
-      var it = st.byId[id];
-      if (!it) {
+      // de sleutel is een serie-uuid of de uuid van een afleveringsvideo (gedeelde link)
+      var ms = st.model ? X.resolve(st.model, key) : null;
+      if (!ms) {
         el.appendChild(h('div.state', [U.spinner ? U.spinner() : null, h('p.muted', L('Loading…'))]));
         // onbekend of niet zichtbaar (ook een gedeelde link van iemand anders): stil naar Home
-        UI.refresh(true).then(function () { if (st.byId[id]) draw(); else R.go('/home', true); }, function () { R.go('/home', true); });
+        UI.refresh(true).then(function () { if (st.model && X.resolve(st.model, key)) draw(); else R.go('/home', true); }, function () { R.go('/home', true); });
         return;
       }
-      pg.title = it.title;
-      var poster = h('div.btv-poster', [U.img(it.cover, 'poster', it.title)]);
-      var play = U.button(L('Play'), function () { UI.playSeries(it); }, { primary: true, icon: 'play' });
-      var ep = h('button.btv-ep', { type: 'button', 'aria-label': L('Season %d', 1) + ', ' + L('Episode 1') }, [
-        h('span.btv-ep-n', '1'), h('span.btv-ep-t', L('Episode 1')), U.icon('play', 'btv-ep-ic')]);
-      ep.addEventListener('click', function () { UI.playSeries(it); });
+      var local = loadLocal();
+      pg.title = ms.title;
+      var poster = h('div.btv-poster', [U.img(ms.poster || ms.cover, 'poster', ms.title)]);
+      var pick = X.pickEpisode(local, ms), resuming = !!(pick && local.p[pick.id]);
+      var play = U.button(resuming ? L('Resume') : L('Play'), function () { UI.playEpisode(ms, pick); }, { primary: true, icon: 'play' });
       el.appendChild(h('div.btv-hero', [poster, h('div.btv-info', [
-        UI.logoImg('hero'), h('h1.btv-title', it.title),
-        it.description ? h('p.btv-desc', it.description) : null,
-        h('div.btv-acts', [play, U.plusCheckButton('mylist', L('My List'), UI.inList(it.id), function () { return UI.toggleList(it.id); }), shareBtn(it)])])]));
-      el.appendChild(h('h2.row-title.btv-season', L('Season %d', 1)));
-      el.appendChild(h('div.btv-eps', [ep]));
+        UI.logoImg('hero'), h('h1.btv-title', ms.title),
+        ms.description ? h('p.btv-desc', ms.description) : null,
+        h('div.btv-acts', [play, U.plusCheckButton('mylist', L('My List'), UI.inList(ms.id), function () { return UI.toggleList(ms.id); }), shareBtn(ms)])])]));
+      X.seasons(ms).forEach(function (se) {
+        el.appendChild(h('h2.row-title.btv-season', L('Season %d', se.season)));
+        el.appendChild(h('div.btv-eps', se.episodes.map(function (it) { return episodeRow(ms, it, local); })));
+      });
     }
     pg.onBingrTV = draw;
     draw();

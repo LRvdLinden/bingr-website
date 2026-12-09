@@ -208,4 +208,94 @@ assert.ok(X.allowed({ servers: 1, strict: false, enabled: true }));
   const css = fs.readFileSync(path.join(WEB, '..', 'css', 'web.css'), 'utf8');
   ['row', 'chip', 'lv', 'pop'].forEach((n) => assert.ok(new RegExp('\\.btv-l-' + n + ' \\{ height: 1\\.04em').test(css), 'logo ' + n + ' even hoog als de tekst (cap-height)'));
 }
+// MARK: build 228: series met afleveringen, plaatsing Live TV / Series
+{
+  const U = 'https://bingrtv.bingr.online/play.php?f=x&e=1&s=a';
+  const v2 = (id, o) => Object.assign({ id, title: 'Video ' + id, description: 'Uitleg ' + id, cover: U + id, poster: null, video: U + 'v' + id, videoHd: null, sort: 10,
+    live: true, inSeries: true, seriesId: null, season: 1, episode: 1 }, o || {});
+  assert.deepStrictEqual(X.listBody(), { action: 'list', v: 2 }, 'lijst met v:2');
+  // nieuw antwoord
+  const json = { ok: true, ttl: 3600, series: [
+    { id: 'S1', title: 'Kerst', description: 'Serie', cover: U + 's1', poster: U + 'p1', sort: 20 },
+    { id: 'S2', title: 'Leeg', description: '', cover: U + 's2', poster: null, sort: 5 },
+    { id: 'S3', title: 'Alleen live', description: '', cover: U + 's3', poster: null, sort: 1 },
+    { id: 'S1', title: 'dubbel', cover: U }, { title: 'zonder id' }, null ],
+  items: [
+    v2('e3', { seriesId: 'S1', season: 2, episode: 1, sort: 30 }),
+    v2('e2', { seriesId: 'S1', season: 1, episode: 2, sort: 10 }),
+    v2('e1', { seriesId: 'S1', season: 1, episode: 1, sort: 10, live: false }),
+    v2('x', { seriesId: 'S3', inSeries: false, season: 1, episode: 1 }),                // serie verborgen: alleen Live TV
+    v2('loose', { sort: 15 }),                                                          // losse video: serie met één aflevering + zender
+    v2('liveonly', { inSeries: false, sort: 99 }),
+    v2('weeskind', { seriesId: 'ONBEKEND', inSeries: true, live: false }) ] };
+  const list = X.parseList(json, 0), model = X.model(list);
+  assert.ok(list.v2 && list.series.length === 3, 'dubbele en ongeldige series weg');
+  assert.deepStrictEqual(model.channels.map((c) => c.id), ['e3', 'e2', 'x', 'loose', 'liveonly'], 'zenders = items met live, volgorde van de server');
+  assert.deepStrictEqual(model.series.map((s) => s.id), ['loose', 'S1'], 'series op sort: losse video (15) voor serie (20); lege serie en verborgen serie niet');
+  const s1 = model.seriesById.S1;
+  assert.deepStrictEqual(s1.episodes.map((e) => e.id), ['e1', 'e2', 'e3'], 'afleveringen per seizoen op aflevering');
+  assert.deepStrictEqual(X.seasons(s1).map((x) => [x.season, x.episodes.map((e) => e.id)]), [[1, ['e1', 'e2']], [2, ['e3']]]);
+  assert.ok(model.seriesById.loose.loose && model.seriesById.loose.episodes.length === 1, 'losse video = serie met één aflevering');
+  assert.ok(!model.seriesById.S2 && !model.seriesById.S3 && !model.seriesById.liveonly && !model.seriesById.weeskind, 'geen serie zonder zichtbare aflevering of voor live-only');
+  // oud antwoord (zonder series): elk item is een losse serie én een zender
+  const old = X.model(X.parseList({ ok: true, items: [raw('a'), raw('b')] }, 0));
+  assert.ok(!X.parseList({ ok: true, items: [] }, 0).v2);
+  assert.deepStrictEqual(old.channels.map((c) => c.id), ['a', 'b']); assert.deepStrictEqual(old.series.map((c) => c.id), ['a', 'b']);
+  assert.ok(old.series.every((s) => s.loose && s.episodes[0].season === 1 && s.episodes[0].episode === 1));
+  // zichtbaarheid per plek
+  assert.strictEqual(X.model(X.parseList({ ok: true, series: [], items: [v2('l1', { inSeries: false })] }, 0)).series.length, 0, 'alleen zenders: geen Series/Home');
+  const onlySeries = X.model(X.parseList({ ok: true, series: [], items: [v2('s1', { live: false })] }, 0));
+  assert.ok(onlySeries.channels.length === 0 && onlySeries.series.length === 1, 'alleen series: geen Live TV');
+  // oplossen van deeplink/deellink
+  assert.strictEqual(X.resolve(model, 'S1').id, 'S1', 'serie-uuid');
+  assert.strictEqual(X.resolve(model, 'e2').id, 'S1', 'afleveringsvideo opent zijn serie');
+  assert.strictEqual(X.resolve(model, 'loose').id, 'loose', 'losse video');
+  ['liveonly', 'x', 'S3', 'onbekend', '', null, undefined, 'weeskind'].forEach((k) => assert.strictEqual(X.resolve(model, k), null, 'stil naar Home: ' + k));
+  assert.strictEqual(X.resolve(null, 'S1'), null);
+  // serie en afleveringen in UI-vorm
+  const ser = X.seriesOf(s1, false, (se, ep) => X.episodeLabel(se, ep, (k, a, b) => k.replace('%d', a).replace('%d', b)));
+  assert.strictEqual(ser.id, 'btv:S1'); assert.strictEqual(ser.title, 'Kerst'); assert.strictEqual(ser.poster, U + 'p1', 'poster van de serie');
+  assert.strictEqual(ser.plot, 'Serie');
+  assert.deepStrictEqual(ser.episodes.map((e) => [e.id, e.season, e.number, e.title, e.still]), [['btv:e1', 1, 1, 'Video e1', U + 'e1'], ['btv:e2', 1, 2, 'Video e2', U + 'e2'], ['btv:e3', 2, 1, 'Video e3', U + 'e3']]);
+  assert.strictEqual(ser.episodes[1].description, 'Uitleg e2'); assert.strictEqual(ser.episodes[1].streamURL, U + 've2', 'eigen stream');
+  const e2 = ser.episodes[1]._item;
+  assert.strictEqual(e2.type, 'episode'); assert.strictEqual(e2.title, 'Kerst'); assert.strictEqual(e2.subtitle, 'S1 E2 · Video e2');
+  assert.strictEqual(e2.season, 1); assert.strictEqual(e2.episode, 2); assert.strictEqual(e2.artwork, U + 'p1');
+  assert.deepStrictEqual(e2._btv, { id: 'e2', surface: 'series' }, 'events per aflevering (video-uuid), surface series');
+  const ls = X.seriesOf(model.seriesById.loose, false, () => 'Aflevering 1');
+  assert.strictEqual(ls.id, 'btv:loose'); assert.strictEqual(ls.poster, U + 'loose', 'losse video: poster ?? cover');
+  assert.strictEqual(ls.episodes[0]._item.subtitle, 'S1:E1 · Aflevering 1', 'losse video blijft "Aflevering 1"');
+  assert.strictEqual(X.episodeLabel(1, 2, (k, a, b) => k + a + b), 'Season %d · Episode %d12');
+  assert.strictEqual(X.shortLabel(2, 5), 'S2 E5');
+  // voortgang per aflevering, Verder kijken per serie, Mijn lijst per serie
+  let st = X.localEmpty();
+  st = X.progressUpdate(st, 'e1', 100, 1000, 1000).state;
+  st = X.progressUpdate(st, 'e2', 300, 1000, 2000).state;
+  st = X.progressUpdate(st, 'loose', 50, 600, 1500).state;
+  st = X.progressUpdate(st, 'liveonly', 50, 600, 3000).state;
+  assert.ok(X.resumeAt(st, 'e1') === 100 && X.resumeAt(st, 'e2') === 300, 'hervatten per aflevering');
+  const ce = X.continueEntries(st, model, 20);
+  assert.deepStrictEqual(ce.map((c) => [c.series.id, c.item.id]), [['S1', 'e2'], ['loose', 'loose']], 'één kaart per serie: laatst bekeken aflevering; live-only telt niet');
+  assert.ok(Math.abs(ce[0].fraction - 0.3) < 1e-9);
+  assert.strictEqual(X.pickEpisode(st, s1).id, 'e2', 'afspelen = laatst bekeken onafgemaakte');
+  st = X.progressUpdate(st, 'e2', 990, 1000, 4000).state;   // gezien
+  st = X.progressUpdate(st, 'e1', 990, 1000, 4100).state;
+  assert.strictEqual(X.pickEpisode(st, s1).id, 'e3', 'daarna de eerste ongeziene');
+  st = X.progressUpdate(st, 'e3', 990, 1000, 4200).state;
+  assert.strictEqual(X.pickEpisode(st, s1).id, 'e1', 'alles gezien: opnieuw vanaf het begin');
+  assert.strictEqual(X.pickEpisode(X.localEmpty(), s1).id, 'e1');
+  assert.strictEqual(X.pickEpisode(st, { episodes: [] }), null);
+  st = X.toggleList(st, 'S1', 10); st = X.toggleList(st, 'loose', 20); st = X.toggleList(st, 'weg', 30);
+  assert.deepStrictEqual(X.listSeries(st, model).map((s) => s.id), ['loose', 'S1'], 'Mijn lijst per serie (serie-uuid of video-uuid), laatst toegevoegd eerst');
+  const pr = X.prune(st, list.items, list.series);
+  assert.ok(pr.list.S1 && pr.list.loose && !pr.list.weg, 'prune houdt serie-uuid\'s, wist onbekende');
+  assert.ok(pr.seen.e1 && pr.seen.e2, 'gezien per aflevering blijft');
+  assert.ok(X.inList(pr, 'S1'));
+  // een serie met poster null valt terug op de cover
+  assert.strictEqual(X.seriesOf(X.model(X.parseList({ ok: true, series: [{ id: 'Z', title: 'Z', cover: U + 'z' }], items: [v2('z1', { seriesId: 'Z' })] }, 0)).seriesById.Z, false).poster, U + 'z');
+  // bronnen: speler en schermen gebruiken de nieuwe regels
+  const pl = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8'), ui = fs.readFileSync(path.join(WEB, 'build226ui.js'), 'utf8');
+  assert.ok(/ep\._item && ep\._btv/.test(pl), 'speler: BingrTV-aflevering behoudt _btv bij volgende aflevering');
+  assert.ok(/X\.listBody\(\)/.test(ui) && /UI\.playEpisode/.test(ui) && !/UI\.playSeries/.test(ui), 'v:2 en afleveringen');
+}
 console.log('build226_test: ok');

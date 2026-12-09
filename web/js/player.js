@@ -2479,6 +2479,8 @@
     return { type: 'live', id: ch.id, title: ch.name, subtitle: ch.group, streamURL: ch.streamURL, stalkerCmd: ch.stalkerCmd || null, artwork: ch.logo || null, channel: ch, _src: ch._src || null };
   }
   function episodeItem(ep, series) {
+    // build 228: een BingrTV-aflevering draagt zijn eigen speler-item (titel van de serie, S1 E2, _btv voor watermerk en events)
+    if (ep && ep._item && ep._btv) { var bi = {}; Object.keys(ep._item).forEach(function (k) { bi[k] = ep._item[k]; }); return bi; }
     return {
       type: 'episode', id: ep.id, title: series ? series.title : ep.title, subtitle: 'S' + ep.season + ':E' + ep.number + ' · ' + ep.title,
       streamURL: ep.streamURL, artwork: (series && series.poster) || ep.still || null, seriesID: ep.seriesID, season: ep.season, episode: ep.number,

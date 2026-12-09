@@ -74,6 +74,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(lastKey.startsWith('sb_publishable_'), 'functie aangeroepen met de publieke sleutel');
     assert.deepStrictEqual(lastBody, { action: 'share', id: U(1) });
 
+    // build 228: de deelpagina neemt een serie-uuid of een video-uuid aan en geeft die ongewijzigd (kleine letters) door aan de functie;
+    // wat de functie niet kent (niet zichtbaar, live-only) blijft de generieke pagina
+    r = await get(pp, '/titel/?btv=' + U(1).toUpperCase() + '&lang=nl');
+    assert.deepStrictEqual(lastBody, { action: 'share', id: U(1) }, 'uuid in kleine letters naar de functie');
+    assert.ok(r.body.toString().includes('og:image" content="https://bingr.online/titel/btv-og.php?id=' + U(1) + '"'), 'og:image met genormaliseerd uuid');
+
     // Engels
     r = await get(pp, '/titel/?btv=' + U(1) + '&lang=en');
     assert.ok(r.body.toString().includes('Watch') || r.body.toString().includes('lang="en"'), 'Engelse variant');

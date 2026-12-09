@@ -4,7 +4,9 @@
  *
  * - Lijst: Supabase-functie `bingrtv` {action:"list"} -> items {id, title, description, cover, video, videoHd, sort} + ttl (s);
  *   de links zijn ondertekend en 6 uur geldig, de lijst wordt bij start en bij een 403 vernieuwd.
- * - Eén item = één kanaal in Live TV (categorie BingrTV) en één serie in Series (1 seizoen, 1 aflevering).
+ * - Build 228: lijst met {v:2} (items met live/inSeries/seriesId/season/episode + series); een antwoord zonder `series` (oude
+ *   functie) werkt nog: dan is elk item een losse serie én zender. Zenders = items met live; series = BingrTV-series met
+ *   seizoenen en afleveringen, plus losse items met inSeries (serie met één aflevering).
  * - Alleen met minstens één server, nooit in een kinderprofiel, uit te zetten (opslagsleutel `bingrtv.enabled`, standaard aan).
  * - Sessie-events {action:"event"} anoniem: geen account-id, e-mail of user agent; apparaat = korte aanduiding ("Chrome op Windows").
  * - Watermerk tijdens het afspelen: rechtsboven, 15% van de breedte van het videovlak, dekking 0,58, niet klikbaar.
@@ -15,6 +17,9 @@
   var X = B.b226 = B.b226 || {};
 
   X.FUNCTION = 'bingrtv';
+  /** Versie van het antwoord dat de app vraagt (build 228: items met live/inSeries/seriesId en een lijst series). */
+  X.LIST_VERSION = 2;
+  X.listBody = function () { return { action: 'list', v: X.LIST_VERSION }; };
   /** Sleutel van de groep in de categoriekeuze van Live TV en Series (naast @fav @recent @catchup). */
   X.KEY = '@bingrtv';
   X.NAME = 'BingrTV';
@@ -50,16 +55,29 @@
     return max && s.length > max ? s.slice(0, max) : s;
   }
   /** Eén item van de server naar een veilig, vast model, of null (geen id, titel of https-video). */
+  function intIn(v, lo, hi, def) { var n = Math.floor(Number(v)); return isFinite(n) && n >= lo && n <= hi ? n : def; }
   X.normalizeItem = function (it) {
     if (!it || typeof it !== 'object') return null;
     var id = text(it.id, 80), title = text(it.title, 200);
     if (!id || !title || !isHttps(it.video)) return null;
-    var sort = Number(it.sort);
+    var sort = Number(it.sort), sid = text(it.seriesId, 80);
     return {
       id: id, title: title, description: text(it.description, 2000),
       cover: isHttps(it.cover) ? it.cover : '', poster: isHttps(it.poster) ? it.poster : null, video: it.video, videoHd: isHttps(it.videoHd) ? it.videoHd : null,
-      sort: isFinite(sort) ? sort : 100
+      sort: isFinite(sort) ? sort : 100,
+      // build 228: zonder deze velden (oud antwoord) is een item zender én serie
+      live: it.live !== false, inSeries: it.inSeries !== false, seriesId: sid || null,
+      season: intIn(it.season, 1, 99, 1), episode: intIn(it.episode, 1, 9999, 1)
     };
+  };
+  /** Eén serie van de server naar een veilig model, of null (geen id of titel). */
+  X.normalizeSeries = function (s) {
+    if (!s || typeof s !== 'object') return null;
+    var id = text(s.id, 80), title = text(s.title, 200);
+    if (!id || !title) return null;
+    var sort = Number(s.sort);
+    return { id: id, title: title, description: text(s.description, 2000), cover: isHttps(s.cover) ? s.cover : '',
+      poster: isHttps(s.poster) ? s.poster : null, sort: isFinite(sort) ? sort : 100 };
   };
   /**
    * Antwoord van {action:"list"} naar {items, ttl, at, expires} of null (geen geldig antwoord). De volgorde van de server
@@ -75,7 +93,12 @@
     });
     var ttl = Number(json.ttl);
     if (!(ttl > 0) || !isFinite(ttl)) ttl = X.DEFAULT_TTL;
-    return { items: items, ttl: ttl, at: now, expires: now + ttl * 1000 };
+    var v2 = Array.isArray(json.series), sseen = Object.create(null), series = [];
+    if (v2) json.series.forEach(function (raw) {
+      var s = X.normalizeSeries(raw);
+      if (s && !sseen[s.id]) { sseen[s.id] = 1; series.push(s); }
+    });
+    return { items: items, series: series, v2: v2, ttl: ttl, at: now, expires: now + ttl * 1000 };
   };
   /** Moet de lijst opnieuw worden opgehaald? Nog niet gehaald, bijna verlopen, of geforceerd (start, 403). */
   X.needsRefresh = function (state, now, force) {
@@ -112,6 +135,80 @@
     return !!m && m[1].toLowerCase() === X.HOST;
   };
 
+  // MARK: model: zenders en series uit de lijst (build 228)
+
+  /**
+   * Lijst naar {byId, channels, series}. channels = items met live (volgorde van de server). series = zichtbare series met
+   * hun afleveringen (items met seriesId en inSeries, per seizoen op aflevering, dan sort) plus losse items met inSeries
+   * (serie met één aflevering, id = video-uuid). Series zonder afleveringen vallen weg. Volgorde: sort, dan serverorde.
+   * Oud antwoord (zonder `series`): elk item is een losse serie en een zender.
+   */
+  X.model = function (list) {
+    var items = (list && list.items) || [], byId = Object.create(null), seriesBy = Object.create(null);
+    items.forEach(function (it) { byId[it.id] = it; });
+    var out = { byId: byId, channels: items.filter(function (it) { return it.live; }), series: [], seriesById: seriesBy };
+    var entries = [];
+    ((list && list.series) || []).forEach(function (s, i) {
+      var eps = items.filter(function (it) { return it.inSeries && it.seriesId === s.id; });
+      eps = eps.map(function (it, k) { return { it: it, k: k }; }).sort(function (a, b) {
+        return (a.it.season - b.it.season) || (a.it.episode - b.it.episode) || (a.it.sort - b.it.sort) || (a.k - b.k);
+      }).map(function (e) { return e.it; });
+      if (!eps.length) return;
+      var ms = { id: s.id, title: s.title, description: s.description, cover: s.cover, poster: s.poster, sort: s.sort, loose: false, episodes: eps };
+      seriesBy[s.id] = ms; entries.push({ s: ms, sort: s.sort, i: i });
+    });
+    items.forEach(function (it, i) {
+      if (!it.inSeries || it.seriesId) return;
+      var ms = { id: it.id, title: it.title, description: it.description, cover: it.cover, poster: it.poster, sort: it.sort, loose: true, episodes: [it] };
+      seriesBy[it.id] = ms; entries.push({ s: ms, sort: it.sort, i: 1e6 + i });
+    });
+    out.series = entries.sort(function (a, b) { return (a.sort - b.sort) || (a.i - b.i); }).map(function (e) { return e.s; });
+    return out;
+  };
+  /** De serie van een video (afleveringsvideo of losse video met inSeries), anders null. */
+  X.seriesOfItem = function (model, item) {
+    if (!model || !item || !item.inSeries) return null;
+    return model.seriesById[item.seriesId || item.id] || null;
+  };
+  /**
+   * Deeplink/deellink: sleutel = serie-uuid of video-uuid. Een afleveringsvideo opent zijn serie; een video die niet in
+   * Series staat (alleen Live TV) of een onbekende sleutel geeft null (stil naar Home).
+   */
+  X.resolve = function (model, key) {
+    key = String(key == null ? '' : key);
+    if (!model || !key) return null;
+    if (model.seriesById[key]) return model.seriesById[key];
+    return X.seriesOfItem(model, model.byId[key]);
+  };
+  /** "Seizoen 1 · Aflevering 2" (vertaald via L(sleutel, ...)). */
+  X.episodeLabel = function (season, episode, L) { return L('Season %d \u00b7 Episode %d', season, episode); };
+  /** "S1 E2" (voor Verder kijken en de kaart). */
+  X.shortLabel = function (season, episode) { return 'S' + season + ' E' + episode; };
+  /** Seizoenen van een serie: [{season, episodes:[item]}] oplopend. */
+  X.seasons = function (ms) {
+    var map = Object.create(null), out = [];
+    ((ms && ms.episodes) || []).forEach(function (it) {
+      if (!map[it.season]) { map[it.season] = { season: it.season, episodes: [] }; out.push(map[it.season]); }
+      map[it.season].episodes.push(it);
+    });
+    return out.sort(function (a, b) { return a.season - b.season; });
+  };
+  /**
+   * Welke aflevering "Afspelen" start: de laatst bekeken onafgemaakte; anders de eerste die nog niet gezien is (na de
+   * laatst geziene); anders de eerste. st = lokale staat.
+   */
+  X.pickEpisode = function (st, ms) {
+    var eps = (ms && ms.episodes) || [];
+    if (!eps.length) return null;
+    var p = obj(obj(st).p), seen = obj(obj(st).seen), best = null;
+    eps.forEach(function (it) { var e = p[it.id]; if (e && e.pos > 0 && (!best || (e.at || 0) > (p[best.id].at || 0))) best = it; });
+    if (best) return best;
+    var last = -1;
+    eps.forEach(function (it, i) { if (seen[it.id]) last = i; });
+    for (var i = last + 1; i < eps.length; i++) if (!seen[eps[i].id]) return eps[i];
+    return eps[0];
+  };
+
   // MARK: kanaal en serie uit een item
 
   X.channelId = function (id) { return X.ID_PREFIX + id; };
@@ -133,11 +230,30 @@
       episodes: [{ id: X.channelId(item.id), season: 1, number: 1, title: '', streamURL: X.videoURL(item, hd) }]
     };
   };
-  /** Speler-item voor de aflevering van de serie (zelfde vorm als B.player.episodeItem). */
-  X.episodeItem = function (item, hd, episodeLabel) {
+  /**
+   * Serie (UI-vorm) uit een model-serie: poster = poster ?? cover van de SERIE; afleveringen met eigen titel, beschrijving,
+   * afleveringscover (still) en stream. Een losse video blijft "Aflevering 1" zonder eigen aflevering-titel.
+   * labelFn(season, episode, loose) geeft het label ("Seizoen 1 · Aflevering 2"), episodeFn(n) "Aflevering n" (losse video).
+   */
+  X.seriesOf = function (ms, hd, labelFn) {
+    var s = { id: X.channelId(ms.id), title: ms.title, poster: ms.poster || ms.cover || null, plot: ms.description || '', group: X.NAME,
+      _btv: { id: ms.id, surface: 'series' }, episodes: [] };
+    ms.episodes.forEach(function (it) {
+      var ep = { id: X.channelId(it.id), season: it.season, number: it.episode, title: ms.loose ? '' : it.title, still: it.cover || null,
+        description: ms.loose ? '' : it.description, streamURL: X.videoURL(it, hd), _btv: { id: it.id, surface: 'series' } };
+      ep._item = X.episodeItem(it, hd, labelFn ? labelFn(it.season, it.episode, ms.loose) : '', ms);
+      s.episodes.push(ep);
+    });
+    return s;
+  };
+  /** Speler-item voor de aflevering van de serie (zelfde vorm als B.player.episodeItem). ms = model-serie (build 228). */
+  X.episodeItem = function (item, hd, episodeLabel, ms) {
+    var inSeries = !!(ms && !ms.loose);
     return {
-      type: 'episode', id: X.channelId(item.id), title: item.title, subtitle: 'S1:E1 · ' + (episodeLabel || 'Episode 1'),
-      streamURL: X.videoURL(item, hd), artwork: item.cover || null, seriesID: null, season: 1, episode: 1,
+      type: 'episode', id: X.channelId(item.id), title: inSeries ? ms.title : item.title,
+      subtitle: inSeries ? X.shortLabel(item.season, item.episode) + ' \u00b7 ' + item.title : 'S1:E1 \u00b7 ' + (episodeLabel || 'Episode 1'),
+      streamURL: X.videoURL(item, hd), artwork: (inSeries && ms ? ms.poster || ms.cover : null) || item.cover || null, seriesID: null,
+      season: inSeries ? item.season : 1, episode: inSeries ? item.episode : 1,
       imdbID: null, tmdb: null, stremio: null, year: null, _src: null,
       _btv: { id: item.id, surface: 'series' }
     };
@@ -193,6 +309,26 @@
       .sort(function (a, b) { return (p[b].at || 0) - (p[a].at || 0); }).slice(0, max || 20)
       .map(function (id) { return { item: byId[id], pos: p[id].pos, dur: p[id].dur, fraction: p[id].pos / p[id].dur }; });
   };
+  /**
+   * Verder kijken per serie (build 228): de laatst bekeken onafgemaakte aflevering per serie, laatst bekeken eerst.
+   * Geeft [{series, item (aflevering), pos, dur, fraction, at}]; video's die niet in Series staan tellen niet.
+   */
+  X.continueEntries = function (st, model, max) {
+    var p = obj(obj(st).p), used = Object.create(null), out = [];
+    Object.keys(p).filter(function (id) { return model && model.byId[id] && p[id].pos > 0; })
+      .sort(function (a, b) { return (p[b].at || 0) - (p[a].at || 0); }).forEach(function (id) {
+        var it = model.byId[id], ms = X.seriesOfItem(model, it);
+        if (!ms || used[ms.id]) return;
+        used[ms.id] = 1;
+        out.push({ series: ms, item: it, pos: p[id].pos, dur: p[id].dur, fraction: p[id].pos / p[id].dur, at: p[id].at || 0 });
+      });
+    return out.slice(0, max || 20);
+  };
+  /** Mijn lijst per serie (serie-uuid, of video-uuid bij een losse video), laatst toegevoegd eerst. */
+  X.listSeries = function (st, model) {
+    var l = obj(obj(st).list);
+    return ((model && model.series) || []).filter(function (s) { return l[s.id]; }).sort(function (a, b) { return l[b.id] - l[a.id]; });
+  };
   X.inList = function (st, id) { return !!obj(obj(st).list)[id]; };
   X.toggleList = function (st, id, now) {
     var out = X.localNormalize(st);
@@ -205,11 +341,12 @@
     return (items || []).filter(function (it) { return l[it.id]; }).sort(function (a, b) { return l[b.id] - l[a.id]; });
   };
   /** Items die niet meer in de lijst staan opruimen; een lege of mislukte lijst (geen items) wist nooit iets. */
-  X.prune = function (st, items) {
+  X.prune = function (st, items, series) {
     var out = X.localNormalize(st);
     if (!items || !items.length) return out;
     var ok = Object.create(null);
     items.forEach(function (it) { ok[it.id] = 1; });
+    (series || []).forEach(function (s) { ok[s.id] = 1; });
     ['p', 'seen', 'list'].forEach(function (k) { Object.keys(out[k]).forEach(function (id) { if (!ok[id]) delete out[k][id]; }); });
     return out;
   };
