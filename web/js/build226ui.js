@@ -50,7 +50,7 @@
   function rebuild() {
     var hd = UI.hd(), model = X.model(st.list);
     st.hd = hd; st.model = model; st.byId = model.byId; st.seriesById = Object.create(null);
-    st.channels = model.channels.map(function (it) { var c = X.channel(it, hd); c._item = it; return c; });
+    st.channels = X.guideOrder(model.channels).map(function (it) { var c = X.channel(it, hd); c._item = it; return c; });
     st.series = model.series.map(function (ms) {
       var s = X.seriesOf(ms, hd, epLabel);
       s._ms = ms; s._item = { id: ms.id, title: ms.title };
@@ -202,11 +202,11 @@
     if (!list.length) return null;
     return U.row(h('span.btv-rowtitle', [UI.logoImg('row'), h('span.btv-sr', X.NAME)]), list.map(UI.card), null, R.link(['series', X.KEY]));
   };
-  /** Eerste BingrTV-zender vastgepind bovenaan een zenderlijst (niet in de categorie BingrTV zelf; nooit dubbel). */
+  /** Build 230: alle BingrTV-zenders (oud naar nieuw) vastgepind bovenaan een zenderlijst (niet in de categorie BingrTV zelf; nooit dubbel). */
   UI.pin = function (list) {
     var ch = UI.channels();
     if (!ch.length || !list) return list;
-    return X.pinFirst(ch[0], list);
+    return X.pinAll(ch, list);
   };
   /** Zaplijst voor de speler: BingrTV zapt binnen BingrTV; een gewone zender zapt zonder de vastgepinde BingrTV-zender. */
   UI.zapList = function (item, list) {

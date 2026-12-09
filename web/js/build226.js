@@ -430,6 +430,24 @@
     return out;
   };
 
+  /**
+   * Build 230: volgorde van de BingrTV-video's in de Live TV-gids, oud naar nieuw: eerst `sort` oplopend, bij gelijke
+   * `sort` de omgekeerde serverlijst (de server geeft de nieuwste eerst).
+   */
+  X.guideOrder = function (items) {
+    return (items || []).map(function (it, i) { return { it: it, i: i }; }).sort(function (a, b) {
+      var sa = Number(a.it.sort), sb = Number(b.it.sort);
+      if (sa !== sb) return sa - sb;
+      return b.i - a.i;
+    }).map(function (x) { return x.it; });
+  };
+  /** Build 230: alle BingrTV-zenders (al op volgorde) bovenaan een lijst (zonder dubbele, de lijst zelf blijft ongemoeid). */
+  X.pinAll = function (chs, list) {
+    if (!chs || !chs.length) return list;
+    var ids = Object.create(null);
+    chs.forEach(function (c) { ids[c.id] = 1; });
+    return chs.concat((list || []).filter(function (c) { return chs.indexOf(c) < 0 && !(c && ids[c.id]); }));
+  };
   /** Eerste BingrTV-zender vastgepind bovenaan een lijst (zonder dubbele, de lijst zelf blijft ongemoeid). */
   X.pinFirst = function (ch, list) {
     if (!ch) return list;

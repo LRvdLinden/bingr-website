@@ -194,6 +194,13 @@ function applyProgress(st, id, pos, dur, at) {
   assert.deepStrictEqual(X.pinFirst(c0, [a, b]).map((c) => c.id), ['btv:1', 'x', 'y'], 'eerste BingrTV-zender bovenaan');
   assert.deepStrictEqual(X.pinFirst(c0, [a, { id: 'btv:1' }, b]).map((c) => c.id), ['btv:1', 'x', 'y'], 'nooit dubbel');
   assert.deepStrictEqual(X.pinFirst(c0, []).map((c) => c.id), ['btv:1'], 'ook in een lege categorie');
+  // build 230: alle video's in de gids, oud naar nieuw
+  const gi = (id, sort) => ({ id, sort });
+  assert.deepStrictEqual(X.guideOrder([gi('n3', 100), gi('n2', 100), gi('n1', 100)]).map((c) => c.id), ['n1', 'n2', 'n3'], 'gelijke sort: omgekeerde serverlijst');
+  assert.deepStrictEqual(X.guideOrder([gi('n3', 100), gi('n2', 5), gi('n1', 100)]).map((c) => c.id), ['n2', 'n1', 'n3'], 'eigen sort gaat voor');
+  assert.deepStrictEqual(X.guideOrder([]), [], 'leeg');
+  assert.deepStrictEqual(X.pinAll([{ id: 'btv:1' }, { id: 'btv:2' }], [a, { id: 'btv:2' }, b]).map((c) => c.id), ['btv:1', 'btv:2', 'x', 'y'], 'alle BingrTV-zenders bovenaan, nooit dubbel');
+  assert.deepStrictEqual(X.pinAll([], [a, b]).map((c) => c.id), ['x', 'y'], 'geen zenders: lijst ongemoeid');
   const ina = [a, b], out = X.pinFirst(c0, ina); assert.strictEqual(ina.length, 2, 'de lijst zelf blijft ongemoeid'); assert.notStrictEqual(out, ina);
   assert.strictEqual(X.pinFirst(null, ina), ina, 'zonder BingrTV niets veranderen');
   const k = (id, at) => ({ id, _at: at });
