@@ -517,6 +517,8 @@
 
   /** Programma's van een zender (gesorteerd op start). De sleutel wordt per zender één keer bepaald. */
   Lib.epgFor = function (ch) {
+    // build 231: de ene BingrTV-zender heeft een nagebootste tijdlijn (alle video's, oud naar nieuw)
+    if (ch && ch._btvGuide && B.b226ui) { var bp = B.b226ui.guidePrograms(ch); if (bp) return bp; }
     // build 128: zender van een andere server: zijn gids uit de cache (als die er is)
     // build 129: een item dat nog _src van de inmiddels actieve server draagt, gebruikt gewoon de actieve gids
     var e = ch && ch._src && B.xs && !B.xs.isActive(ch._src.id) ? B.xs.epgOf(ch._src.id) : (Lib.raw.epg || {});

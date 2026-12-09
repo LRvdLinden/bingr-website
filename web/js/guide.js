@@ -265,6 +265,8 @@
   // MARK: programmablad (kijken, terugkijken, herinnering)
 
   S.programSheet = function (ch, p, list) {
+    // build 231: een programma van de BingrTV-zender is een video: kiezen = die cover tonen en die video afspelen
+    if (ch && ch._btvGuide && p && p._btvItem && B.b226ui && B.b226ui.playProgram(ch, p, list)) return null;
     var now = Date.now(), state = G.state(p, now), cu = Lib.canCatchup(ch, p);
     var body = h('div.gd-sheet');
     body.appendChild(h('div.gd-sh-head', [h('div.gd-logo', [U.img(ch.logo, 'logo', B.chanName(ch.name))]),

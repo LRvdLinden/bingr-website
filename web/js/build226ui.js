@@ -47,10 +47,38 @@
   /** Label van een aflevering: "Seizoen 1 · Aflevering 2"; een losse video blijft "Aflevering 1". */
   function epLabel(season, episode, loose) { return loose ? L('Episode 1') : X.episodeLabel(season, episode, L); }
   UI.episodeLabel = function (season, episode) { return X.episodeLabel(season, episode, L); };
+  /** Zet de zender op de video die op `at` loopt (cover, titel, stream en id voor de sessie-events). */
+  function setNow(at) { var it = X.nowItem(st.ordered, at); if (it) setItem(it); }
+  function setItem(it) {
+    var gc = st.guideCh, c = X.channel(it, st.hd);
+    gc.programTitle = c.programTitle; gc.cover = c.cover; gc.streamURL = c.streamURL; gc.description = c.description;
+    gc._btv = c._btv; gc._item = it;
+  }
+  /** Programma's van de BingrTV-zender (gids), of null als dit niet de BingrTV-zender is. */
+  UI.guidePrograms = function (ch) {
+    if (!ch || !ch._btvGuide || !st.ordered || !st.ordered.length) return null;
+    var key = new Date().toDateString() + '|' + st.ordered.map(function (i) { return i.id; }).join(',');
+    if (st.pgKey !== key) { st.pgKey = key; st.pg = X.guidePrograms(st.ordered, ch.id, Date.now()); }
+    return st.pg;
+  };
+  /** Een programma van de BingrTV-zender kiezen: de zender krijgt die video (cover, titel) en speelt hem. */
+  UI.playProgram = function (ch, p, list) {
+    if (!p || !p._btvItem) return false;
+    setItem(p._btvItem);
+    UI.playChannel(ch, list);
+    return true;
+  };
   function rebuild() {
     var hd = UI.hd(), model = X.model(st.list);
     st.hd = hd; st.model = model; st.byId = model.byId; st.seriesById = Object.create(null);
-    st.channels = X.guideOrder(model.channels).map(function (it) { var c = X.channel(it, hd); c._item = it; return c; });
+    st.ordered = X.guideOrder(model.channels);
+    // build 231: één BingrTV-zender; de video's staan als programma's (nagebootste tijdlijn) onder die ene zender
+    st.channels = [];
+    if (st.ordered.length) {
+      var gc = X.channel(st.ordered[0], hd);
+      gc.id = X.GUIDE_ID; gc._btvGuide = true; gc.epgID = X.GUIDE_ID;
+      st.guideCh = gc; st.channels = [gc]; setNow(Date.now());
+    }
     st.series = model.series.map(function (ms) {
       var s = X.seriesOf(ms, hd, epLabel);
       s._ms = ms; s._item = { id: ms.id, title: ms.title };
@@ -85,7 +113,14 @@
       .then(function (ok) { st.inflight = null; return ok; });
     return st.inflight;
   };
-  UI.channels = function () { return UI.available() ? st.channels : []; };
+  UI.channels = function () {
+    if (!UI.available()) return [];
+    if (st.guideCh) {
+      var n = X.nowItem(st.ordered, Date.now());
+      if (n && st.nowId !== n.id) { st.nowId = n.id; setItem(n); }
+    }
+    return st.channels;
+  };
   UI.series = function () { return UI.available() ? st.series : []; };
   UI.item = function (id) { return st.byId[id] || null; };
   /** Verse link voor een BingrTV-item (de lijst wordt eerst vernieuwd als de links bijna verlopen zijn). */

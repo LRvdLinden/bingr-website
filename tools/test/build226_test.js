@@ -201,6 +201,22 @@ function applyProgress(st, id, pos, dur, at) {
   assert.deepStrictEqual(X.guideOrder([]), [], 'leeg');
   assert.deepStrictEqual(X.pinAll([{ id: 'btv:1' }, { id: 'btv:2' }], [a, { id: 'btv:2' }, b]).map((c) => c.id), ['btv:1', 'btv:2', 'x', 'y'], 'alle BingrTV-zenders bovenaan, nooit dubbel');
   assert.deepStrictEqual(X.pinAll([], [a, b]).map((c) => c.id), ['x', 'y'], 'geen zenders: lijst ongemoeid');
+  // build 231: nagebootste tijdlijn
+  const ord = [gi('a', 1), gi('b', 2), gi('c', 3), gi('d', 4)];
+  const at = new Date(2026, 11, 9, 13, 0).getTime();
+  const sl = X.daySlots(ord, at, 0);
+  assert.strictEqual(sl.length, 4, 'één blok per video');
+  assert.strictEqual(sl[0].start, new Date(2026, 11, 9).getTime(), 'begint op lokaal middernacht');
+  assert.strictEqual(sl[1].start - sl[0].start, 6 * 3600000, '1440/4 minuten per blok');
+  assert.strictEqual(sl[3].end, new Date(2026, 11, 10).getTime(), 'laatste blok tot de volgende dag');
+  assert.ok(sl.every((x, i) => i === 0 || x.start === sl[i - 1].end), 'aaneengesloten');
+  assert.strictEqual(X.nowItem(ord, at).id, 'c', '13:00 valt in het derde blok (12:00-18:00)');
+  assert.strictEqual(X.nowItem([], at), null, 'leeg');
+  const gp = X.guidePrograms(ord, 'btv:guide', at);
+  assert.strictEqual(gp.length, 12, 'gisteren, vandaag en morgen');
+  assert.strictEqual(gp[4].title, ord[0].title, 'oud naar nieuw');
+  assert.strictEqual(gp[0].channelID, 'btv:guide');
+  assert.strictEqual(X.daySlots([gi('z', 1)], at, 0).length, 1, 'één video vult de dag');
   const ina = [a, b], out = X.pinFirst(c0, ina); assert.strictEqual(ina.length, 2, 'de lijst zelf blijft ongemoeid'); assert.notStrictEqual(out, ina);
   assert.strictEqual(X.pinFirst(null, ina), ina, 'zonder BingrTV niets veranderen');
   const k = (id, at) => ({ id, _at: at });

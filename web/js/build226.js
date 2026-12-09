@@ -448,6 +448,44 @@
     chs.forEach(function (c) { ids[c.id] = 1; });
     return chs.concat((list || []).filter(function (c) { return chs.indexOf(c) < 0 && !(c && ids[c.id]); }));
   };
+  /**
+   * Build 231: nagebootste tijdlijn van één BingrTV-zender. De video's (op volgorde, oud naar nieuw) delen de lokale dag in
+   * gelijke blokken (1440/n minuten, minimaal 1), vanaf lokaal middernacht; het laatste blok loopt tot de volgende dag.
+   * Geeft [{item, start, end}] voor de dag waarin `at` (ms) valt, verschoven met `dayOffset` dagen.
+   */
+  X.daySlots = function (ordered, at, dayOffset) {
+    var n = (ordered || []).length;
+    if (!n) return [];
+    var d = new Date(at);
+    var day0 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (dayOffset || 0)).getTime();
+    var day1 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (dayOffset || 0) + 1).getTime();
+    var slotMs = Math.max(60000, Math.floor(1440 * 60000 / n)), out = [];
+    for (var i = 0; i < n; i++) {
+      var s = day0 + i * slotMs;
+      if (s >= day1) break;
+      var e = i === n - 1 ? day1 : Math.min(day1, s + slotMs);
+      out.push({ item: ordered[i], start: s, end: e });
+    }
+    if (out.length) out[out.length - 1].end = day1;
+    return out;
+  };
+  /** De video die nu loopt (blok waarin `at` valt), of null zonder video's. */
+  X.nowItem = function (ordered, at) {
+    var slots = X.daySlots(ordered, at, 0);
+    for (var i = 0; i < slots.length; i++) if (at >= slots[i].start && at < slots[i].end) return slots[i].item;
+    return slots.length ? slots[slots.length - 1].item : null;
+  };
+  /** Programma's (gids) van de BingrTV-zender voor gisteren, vandaag en morgen; cover als beeld, videotitel als titel. */
+  X.guidePrograms = function (ordered, channelId, at) {
+    var out = [];
+    for (var k = -1; k <= 1; k++) X.daySlots(ordered, at, k).forEach(function (sl) {
+      out.push({ channelID: channelId, title: sl.item.title, description: sl.item.description || '', start: sl.start, end: sl.end,
+        archive: false, image: sl.item.cover || null, _btvItem: sl.item });
+    });
+    return out;
+  };
+  /** Id van de ene vaste BingrTV-zender in Live TV. */
+  X.GUIDE_ID = X.ID_PREFIX + 'guide';
   /** Eerste BingrTV-zender vastgepind bovenaan een lijst (zonder dubbele, de lijst zelf blijft ongemoeid). */
   X.pinFirst = function (ch, list) {
     if (!ch) return list;
