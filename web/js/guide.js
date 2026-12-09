@@ -560,6 +560,8 @@
     function drawStill(box, ch) {
       var still = box._still;
       U.clear(still);
+      // build 229: BingrTV: het beeldvak toont de cover van de video (16:9, cover-fit)
+      if (ch._btv && ch.cover) { still.appendChild(U.img(ch.cover, 'gd-pv-img', ch.programTitle || '')); return; }
       still.appendChild(h('div.gd-pv-logo', [logoBox(ch, 'big')]));
       ST.get(ch).then(function (d) {
         if (!d || box._ch !== ch) return;

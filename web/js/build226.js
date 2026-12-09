@@ -9,6 +9,9 @@
  *   seizoenen en afleveringen, plus losse items met inSeries (serie met één aflevering).
  * - Alleen met minstens één server, nooit in een kinderprofiel, uit te zetten (opslagsleutel `bingrtv.enabled`, standaard aan).
  * - Sessie-events {action:"event"} anoniem: geen account-id, e-mail of user agent; apparaat = korte aanduiding ("Chrome op Windows").
+ * - Build 229: BingrTV heeft geen eigen Mijn lijst of lokale voortgang meer: Mijn lijst, voortgang en gezien staan in het gewone
+ *   profiel van het account (myList `bingrtv|bingrtv:<uuid>`, progress `bingrtv:<video-uuid>` met playlistID "bingrtv", watched
+ *   `bingrtv|bingrtv:<video-uuid>`) en synchroniseren mee (ook voor BingrTrack). Eenmalige migratie van `bingrtv.local.v1`.
  * - Watermerk tijdens het afspelen: rechtsboven, 15% van de breedte van het videovlak, dekking 0,58, niet klikbaar.
  */
 (function (root) {
@@ -215,9 +218,12 @@
   X.isBtvId = function (id) { return String(id == null ? '' : id).indexOf(X.ID_PREFIX) === 0; };
   X.idOf = function (id) { return X.isBtvId(id) ? String(id).slice(X.ID_PREFIX.length) : null; };
   /** Kanaal voor Live TV: één item = één kanaal, zonder gids; titel + "BingrTV". */
+  /** Zenderbeeld (build 229): zwart vlak met het BingrTV-logo (SVG in web/img, relatief aan /web/). */
+  X.CHANNEL_LOGO = 'img/bingrtv-channel.svg';
+  /** Build 229: de zenderbalk toont "BingrTV" met het logo; de grote kaart/het beeldvak toont de cover (16:9) met de videotitel (programTitle) als programma. */
   X.channel = function (item, hd) {
     return {
-      id: X.channelId(item.id), name: item.title, group: X.NAME, logo: item.cover || null, number: null,
+      id: X.channelId(item.id), name: X.NAME, programTitle: item.title, cover: item.cover || null, group: X.NAME, logo: X.CHANNEL_LOGO, number: null,
       streamURL: X.videoURL(item, hd), description: item.description || '', catchupDays: 0,
       _btv: { id: item.id, surface: 'live' }
     };
@@ -266,16 +272,135 @@
     return null;
   };
 
-  // MARK: lokale voortgang en Mijn lijst (alleen in deze browser; nooit via het account, TMDB of Trakt)
+  // MARK: sleutels in het profiel (build 229): Mijn lijst, voortgang en gezien staan in het gewone profiel van het account
 
-  X.LOCAL_KEY = 'bingrtv.local.v1';
+  /** Vaste tekst voor de "server" in sleutels en voor playlistID van voortgang. Geen echte server. */
+  X.PLAYLIST = 'bingrtv';
+  X.KEY_PREFIX = 'bingrtv:';
+  /** Vlag (B.store) van de eenmalige migratie van de lokale opslag naar het profiel. */
+  X.MIGRATED_KEY = 'bingrtv.migrated229';
+  function lowerS(v) { return String(v == null ? '' : v).toLowerCase(); }
+  /** Sleutel in myList (serie-uuid, of video-uuid bij een losse video) en in watched (video-uuid): `bingrtv|bingrtv:<uuid>`. */
+  X.listKey = function (id) { return X.PLAYLIST + '|' + X.KEY_PREFIX + id; };
+  X.watchedKey = X.listKey;
+  /** Sleutel in progress: `bingrtv:<video-uuid>`. */
+  X.progressKey = function (videoId) { return X.KEY_PREFIX + videoId; };
+  /** Is dit een sleutel van BingrTV (`<server>|<item>` met server "bingrtv", hoofdletterongevoelig)? Nooit weggooien of als server behandelen. */
+  X.isKey = function (k) { var s = String(k == null ? '' : k), i = s.indexOf('|'); return i > 0 && lowerS(s.slice(0, i)) === X.PLAYLIST; };
+  /** Is dit de "server" bingrtv (playlistID of server-id)? Geen echte server: niet openen, tellen of in een keuze tonen. */
+  X.isServerId = function (sid) { return lowerS(sid) === X.PLAYLIST; };
+  /** uuid uit `bingrtv|bingrtv:<uuid>`, anders null. */
+  X.idOfKey = function (k) {
+    if (!X.isKey(k)) return null;
+    var s = String(k), rest = s.slice(s.indexOf('|') + 1);
+    return lowerS(rest.slice(0, X.KEY_PREFIX.length)) === X.KEY_PREFIX && rest.length > X.KEY_PREFIX.length ? rest.slice(X.KEY_PREFIX.length) : null;
+  };
+  /** uuid uit een progress-sleutel `bingrtv:<uuid>`, anders null. */
+  X.idOfProgressKey = function (k) {
+    var s = String(k == null ? '' : k);
+    return lowerS(s.slice(0, X.KEY_PREFIX.length)) === X.KEY_PREFIX && s.length > X.KEY_PREFIX.length ? s.slice(X.KEY_PREFIX.length) : null;
+  };
+
   X.SAVE_EVERY = 10;
   X.MIN_DURATION = 60;
   X.SEEN_FRAC = 0.95;
   X.MIN_FRAC = 0.02;
-  X.localEmpty = function () { return { v: 1, p: {}, seen: {}, list: {} }; };
   function obj(o) { return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }
-  /** Bewaarde waarde naar een geldige staat (ongeldige delen vallen weg). */
+  /**
+   * Wat te doen met de stand van een video: 'skip' (korter dan 60 s of minder dan 2%), 'seen' (95% of meer: gezien, voortgang
+   * weg) of 'saved' (voortgang bewaren).
+   */
+  X.progressAction = function (pos, dur) {
+    if (!(dur >= X.MIN_DURATION) || !isFinite(dur) || !(pos >= 0)) return 'skip';
+    var f = pos / dur;
+    if (f >= X.SEEN_FRAC) return 'seen';
+    return f < X.MIN_FRAC ? 'skip' : 'saved';
+  };
+  /** "<serietitel> S1 E2" voor de titel van een voortgangsitem; een losse video houdt zijn eigen titel. */
+  X.progressTitle = function (item, ms) {
+    return ms && !ms.loose ? ms.title + ' ' + X.shortLabel(item.season, item.episode) : (item ? item.title : '');
+  };
+  /**
+   * Voortgangsitem voor het profiel (zoals D.setProgress het wil): seconden, fraction 0..1, titel, playlistID "bingrtv" en
+   * show (serie-uuid, of video-uuid bij een losse video), season en episode. `updated` (ms) alleen als at is gegeven.
+   */
+  X.progressEntry = function (item, ms, pos, dur, at) {
+    var e = { position: pos, fraction: dur > 0 ? Math.max(0, Math.min(1, pos / dur)) : 0, title: X.progressTitle(item, ms),
+      playlistID: X.PLAYLIST, show: ms ? ms.id : item.id, season: ms && !ms.loose ? item.season : 1, episode: ms && !ms.loose ? item.episode : 1 };
+    if (at > 0) e.updated = at;
+    return e;
+  };
+  /**
+   * Staat voor pickEpisode/episodeRow uit het profiel: {p: {videoId: {pos, dur, at}}, seen: {videoId: tijd}}.
+   * progress = D.progressList() ([{key, e}]); isSeen(videoId) = staat in watched. ids = video-uuid's van de serie(s).
+   */
+  X.stateFromProfile = function (progress, ids, isSeen) {
+    var out = { v: 1, p: {}, seen: {}, list: {} };
+    (progress || []).forEach(function (pe) {
+      var e = pe && pe.e, id = X.idOfProgressKey(pe && pe.key);
+      if (!e || !id || lowerS(e.playlistID) !== X.PLAYLIST) return;
+      var pos = +e.position || 0, dur = e.fraction > 0 ? pos / e.fraction : 0;
+      if (pos > 0) out.p[id] = { pos: pos, dur: dur, at: +e.updated || 0 };
+    });
+    (ids || []).forEach(function (id) { if (isSeen && isSeen(id)) out.seen[id] = 1; });
+    return out;
+  };
+  /** Waar hervatten (seconden), anders 0. */
+  X.resumeAt = function (st, id) { var e = obj(obj(st).p)[id]; return e && e.pos > 5 ? e.pos : 0; };
+  /**
+   * Verder kijken per serie (build 228, nu uit het profiel): de laatst bekeken onafgemaakte aflevering per serie, laatst
+   * bekeken eerst. Geeft [{series, item (aflevering), pos, dur, fraction, at}]; video's die niet in Series staan tellen niet
+   * (blijven wel in het profiel staan).
+   */
+  X.continueEntries = function (st, model, max) {
+    var p = obj(obj(st).p), seen = obj(obj(st).seen), used = Object.create(null), out = [];
+    Object.keys(p).filter(function (id) { return model && model.byId[id] && p[id].pos > 0 && !seen[id]; })
+      .sort(function (a, b) { return (p[b].at || 0) - (p[a].at || 0); }).forEach(function (id) {
+        var it = model.byId[id], ms = X.seriesOfItem(model, it);
+        if (!ms || used[ms.id]) return;
+        used[ms.id] = 1;
+        out.push({ series: ms, item: it, pos: p[id].pos, dur: p[id].dur, fraction: p[id].dur > 0 ? p[id].pos / p[id].dur : 0, at: p[id].at || 0 });
+      });
+    return out.slice(0, max || 20);
+  };
+  /**
+   * Mijn lijst uit het profiel: entries = [{key, at}] (D.setEntries('myList')); alleen sleutels van BingrTV waarvan de serie
+   * (serie-uuid, of video-uuid bij een losse video) in het model staat. Nieuwste eerst, zonder dubbele.
+   * Wat niet getoond kan worden (serie weg of niet zichtbaar) blijft gewoon in het profiel staan.
+   */
+  X.listEntries = function (entries, model) {
+    var seen = Object.create(null), out = [];
+    (entries || []).forEach(function (e) {
+      var id = e && X.idOfKey(e.key), ms = id && model && model.seriesById[id];
+      if (!ms || seen[ms.id]) return;
+      seen[ms.id] = 1;
+      out.push({ series: ms, at: +e.at || 0 });
+    });
+    return out.sort(function (a, b) { return b.at - a.at; });
+  };
+  /**
+   * Een lijst tegels (elk met _at, tijd in Mijn lijst) en BingrTV-tegels mengen op tijd, nieuwste eerst. Tegels zonder
+   * bekende tijd erven die van de vorige (de bestaande volgorde blijft).
+   */
+  X.mergeList = function (tiles, atOf, extra) {
+    extra = (extra || []).slice().sort(function (a, b) { return b._at - a._at; });
+    var out = [], bi = 0, prev = Infinity;
+    (tiles || []).forEach(function (t) {
+      var at = atOf(t);
+      if (!(at >= 0)) at = prev === Infinity ? 0 : prev;
+      while (bi < extra.length && extra[bi]._at > at) out.push(extra[bi++]);
+      out.push(t);
+      prev = at;
+    });
+    while (bi < extra.length) out.push(extra[bi++]);
+    return out;
+  };
+
+  // MARK: eenmalige migratie van de lokale opslag (build 226-228: `bingrtv.local.v1`) naar het profiel
+
+  X.LOCAL_KEY = 'bingrtv.local.v1';
+  X.localEmpty = function () { return { v: 1, p: {}, seen: {}, list: {} }; };
+  /** Bewaarde (oude lokale) waarde naar een geldige staat (ongeldige delen vallen weg). */
   X.localNormalize = function (raw) {
     var r = obj(raw), out = X.localEmpty();
     var p = obj(r.p);
@@ -286,68 +411,22 @@
     ['seen', 'list'].forEach(function (k) { var o = obj(r[k]); Object.keys(o).forEach(function (id) { if (isFinite(+o[id])) out[k][id] = +o[id]; }); });
     return out;
   };
+  X.localIsEmpty = function (st) { var s = X.localNormalize(st); return !Object.keys(s.p).length && !Object.keys(s.seen).length && !Object.keys(s.list).length; };
   /**
-   * Voortgang bijwerken (nieuwe staat; de oude blijft ongemoeid). Video korter dan 60 s of minder dan 2% = niets bewaren,
-   * 95% of meer = gezien (voortgang weg), anders bewaren.
+   * Plan voor de migratie: {list: [{id, at}], progress: [{key, e}], seen: [{id, at}]} met de tijden uit de lokale opslag
+   * (anders nu). Voortgang heeft de serie nodig (titel/show): zonder model of zonder die video wordt ze niet overgezet.
+   * De lijst en gezien-markeringen gaan altijd mee (de sleutel blijft bestaan, ook als de serie er (nog) niet is).
    */
-  X.progressUpdate = function (st, id, pos, dur, now) {
-    var out = X.localNormalize(st);
-    if (!id || !(dur >= X.MIN_DURATION) || !isFinite(dur) || !(pos >= 0)) return { state: out, action: 'skip' };
-    var f = pos / dur;
-    if (f >= X.SEEN_FRAC) { delete out.p[id]; out.seen[id] = now; return { state: out, action: 'seen' }; }
-    if (f < X.MIN_FRAC) return { state: out, action: 'skip' };
-    out.p[id] = { pos: pos, dur: dur, at: now };
-    return { state: out, action: 'saved' };
-  };
-  /** Waar hervatten (seconden), anders 0. */
-  X.resumeAt = function (st, id) { var e = obj(obj(st).p)[id]; return e && e.pos > 5 ? e.pos : 0; };
-  /** Onafgemaakte items die nog in de lijst van de server staan, laatst bekeken eerst (hooguit max). */
-  X.continueItems = function (st, items, max) {
-    var p = obj(obj(st).p), byId = Object.create(null);
-    (items || []).forEach(function (it) { byId[it.id] = it; });
-    return Object.keys(p).filter(function (id) { return byId[id] && p[id].pos > 0; })
-      .sort(function (a, b) { return (p[b].at || 0) - (p[a].at || 0); }).slice(0, max || 20)
-      .map(function (id) { return { item: byId[id], pos: p[id].pos, dur: p[id].dur, fraction: p[id].pos / p[id].dur }; });
-  };
-  /**
-   * Verder kijken per serie (build 228): de laatst bekeken onafgemaakte aflevering per serie, laatst bekeken eerst.
-   * Geeft [{series, item (aflevering), pos, dur, fraction, at}]; video's die niet in Series staan tellen niet.
-   */
-  X.continueEntries = function (st, model, max) {
-    var p = obj(obj(st).p), used = Object.create(null), out = [];
-    Object.keys(p).filter(function (id) { return model && model.byId[id] && p[id].pos > 0; })
-      .sort(function (a, b) { return (p[b].at || 0) - (p[a].at || 0); }).forEach(function (id) {
-        var it = model.byId[id], ms = X.seriesOfItem(model, it);
-        if (!ms || used[ms.id]) return;
-        used[ms.id] = 1;
-        out.push({ series: ms, item: it, pos: p[id].pos, dur: p[id].dur, fraction: p[id].pos / p[id].dur, at: p[id].at || 0 });
-      });
-    return out.slice(0, max || 20);
-  };
-  /** Mijn lijst per serie (serie-uuid, of video-uuid bij een losse video), laatst toegevoegd eerst. */
-  X.listSeries = function (st, model) {
-    var l = obj(obj(st).list);
-    return ((model && model.series) || []).filter(function (s) { return l[s.id]; }).sort(function (a, b) { return l[b.id] - l[a.id]; });
-  };
-  X.inList = function (st, id) { return !!obj(obj(st).list)[id]; };
-  X.toggleList = function (st, id, now) {
-    var out = X.localNormalize(st);
-    if (out.list[id]) delete out.list[id]; else out.list[id] = now;
-    return out;
-  };
-  /** Mijn lijst-items die nog in de lijst staan, laatst toegevoegd eerst. */
-  X.listItems = function (st, items) {
-    var l = obj(obj(st).list);
-    return (items || []).filter(function (it) { return l[it.id]; }).sort(function (a, b) { return l[b.id] - l[a.id]; });
-  };
-  /** Items die niet meer in de lijst staan opruimen; een lege of mislukte lijst (geen items) wist nooit iets. */
-  X.prune = function (st, items, series) {
-    var out = X.localNormalize(st);
-    if (!items || !items.length) return out;
-    var ok = Object.create(null);
-    items.forEach(function (it) { ok[it.id] = 1; });
-    (series || []).forEach(function (s) { ok[s.id] = 1; });
-    ['p', 'seen', 'list'].forEach(function (k) { Object.keys(out[k]).forEach(function (id) { if (!ok[id]) delete out[k][id]; }); });
+  X.migrationPlan = function (raw, model, now) {
+    var st = X.localNormalize(raw), out = { list: [], progress: [], seen: [] };
+    now = now > 0 ? now : Date.now();
+    Object.keys(st.list).forEach(function (id) { out.list.push({ id: id, at: st.list[id] > 0 ? st.list[id] : now }); });
+    Object.keys(st.seen).forEach(function (id) { out.seen.push({ id: id, at: st.seen[id] > 0 ? st.seen[id] : now }); });
+    Object.keys(st.p).forEach(function (id) {
+      var it = model && model.byId[id], ms = it && X.seriesOfItem(model, it);
+      if (!it || !ms || st.seen[id]) return;
+      out.progress.push({ key: X.progressKey(id), e: X.progressEntry(it, ms, st.p[id].pos, st.p[id].dur, st.p[id].at > 0 ? st.p[id].at : now) });
+    });
     return out;
   };
 

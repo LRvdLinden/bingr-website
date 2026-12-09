@@ -55,8 +55,8 @@ assert.ok(!X.useHd({ memory: 8, cores: 8 }) && !X.useHd({}) && !X.useHd(null), '
 
 // MARK: kanaal en serie
 const ch = X.channel(it, false), se = X.series(it, true), ep = X.episodeItem(it, true, 'Aflevering 1');
-assert.strictEqual(ch.id, 'btv:b'); assert.strictEqual(ch.name, it.title); assert.strictEqual(ch.group, 'BingrTV');
-assert.strictEqual(ch.streamURL, it.video); assert.strictEqual(ch.catchupDays, 0); assert.strictEqual(ch.logo, it.cover);
+assert.strictEqual(ch.id, 'btv:b'); assert.strictEqual(ch.name, 'BingrTV', 'zendernaam is BingrTV'); assert.strictEqual(ch.programTitle, it.title, 'videotitel = programma'); assert.strictEqual(ch.cover, it.cover, 'grote kaart: cover'); assert.strictEqual(ch.group, 'BingrTV');
+assert.strictEqual(ch.streamURL, it.video); assert.strictEqual(ch.catchupDays, 0); assert.strictEqual(ch.logo, 'img/bingrtv-channel.svg', 'zenderbeeld: zwart vlak met logo');
 assert.deepStrictEqual(ch._btv, { id: 'b', surface: 'live' });
 assert.strictEqual(se.poster, it.cover); assert.strictEqual(se.episodes.length, 1);
 assert.strictEqual(se.episodes[0].season, 1); assert.strictEqual(se.episodes[0].number, 1); assert.strictEqual(se.episodes[0].streamURL, it.videoHd);
@@ -146,7 +146,7 @@ assert.strictEqual(G.categoryEntries({ labels: {}, bingrtv: true }).filter((x) =
 {
   const withP = X.normalizeItem(raw('p', { poster: 'https://bingrtv.bingr.online/play.php?f=p.jpg&e=1&s=z' }));
   assert.strictEqual(X.series(withP, false).poster, withP.poster, 'Series: poster');
-  assert.strictEqual(X.channel(withP, false).logo, withP.cover, 'Live TV: altijd de cover');
+  assert.strictEqual(X.channel(withP, false).logo, X.CHANNEL_LOGO, 'Live TV: zwart vlak met logo, niet de cover');
   const noP = X.normalizeItem(raw('q'));
   assert.strictEqual(noP.poster, null); assert.strictEqual(X.series(noP, false).poster, noP.cover, 'zonder poster de cover');
   assert.strictEqual(X.normalizeItem(raw('r', { poster: 'http://x/p.jpg' })).poster, null, 'alleen https');
@@ -154,29 +154,39 @@ assert.strictEqual(G.categoryEntries({ labels: {}, bingrtv: true }).filter((x) =
 // MARK: leeftijdslimiet / strikt filter
 assert.ok(!X.allowed({ servers: 1, strict: true, enabled: true }), 'strikt profiel (kids of limiet <= 12) ziet BingrTV niet');
 assert.ok(X.allowed({ servers: 1, strict: false, enabled: true }));
-// MARK: lokale voortgang
+// MARK: voortgang en gezien in het profiel (build 229; zelfde regels als de lokale opslag van 226-228)
+// helper: wat UI.saveProgress doet, op de staat {p, seen} zoals X.stateFromProfile die uit het profiel haalt
+function applyProgress(st, id, pos, dur, at) {
+  const a = X.progressAction(pos, dur);
+  if (a === 'saved') st.p[id] = { pos, dur, at };
+  else if (a === 'seen') { delete st.p[id]; st.seen[id] = at; }
+  return a;
+}
 {
-  let st = X.localEmpty();
-  assert.strictEqual(X.progressUpdate(st, 'a', 30, 50, 1).action, 'skip', 'video < 60 s: niets bewaren');
-  assert.strictEqual(X.progressUpdate(st, 'a', 1, 1000, 1).action, 'skip', '< 2%: niets bewaren');
-  let r = X.progressUpdate(st, 'a', 300, 1000, 5); assert.strictEqual(r.action, 'saved'); st = r.state;
+  const st = X.localEmpty();
+  assert.strictEqual(X.progressAction(30, 50), 'skip', 'video < 60 s: niets bewaren');
+  assert.strictEqual(X.progressAction(1, 1000), 'skip', '< 2%: niets bewaren');
+  assert.strictEqual(X.progressAction(300, 1000), 'saved');
+  assert.strictEqual(X.progressAction(950, 1000), 'seen', '>= 95% is gezien');
+  applyProgress(st, 'a', 300, 1000, 5);
   assert.strictEqual(X.resumeAt(st, 'a'), 300); assert.strictEqual(X.resumeAt(st, 'zz'), 0);
-  r = X.progressUpdate(st, 'b', 100, 1000, 9); st = r.state;
-  assert.deepStrictEqual(X.continueItems(st, [{ id: 'a' }, { id: 'b' }], 20).map((c) => c.item.id), ['b', 'a'], 'laatst bekeken eerst');
-  assert.deepStrictEqual(X.continueItems(st, [{ id: 'a' }], 20).map((c) => c.item.id), ['a'], 'alleen items die nog in de lijst staan');
-  r = X.progressUpdate(st, 'a', 960, 1000, 11); assert.strictEqual(r.action, 'seen', '>= 95% is gezien'); st = r.state;
+  applyProgress(st, 'a', 960, 1000, 11);
   assert.strictEqual(X.resumeAt(st, 'a'), 0); assert.ok(st.seen.a);
-  assert.deepStrictEqual(X.continueItems(st, [{ id: 'a' }, { id: 'b' }], 20).map((c) => c.item.id), ['b']);
-  st = X.toggleList(st, 'a', 20); st = X.toggleList(st, 'b', 30);
-  assert.ok(X.inList(st, 'a')); assert.deepStrictEqual(X.listItems(st, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]).map((i) => i.id), ['b', 'a']);
-  assert.ok(!X.inList(X.toggleList(st, 'a', 40), 'a'), 'tweede keer verwijdert');
-  // opruimen
-  const pr = X.prune(st, [{ id: 'b' }]);
-  assert.ok(!pr.p.a && !pr.seen.a && !pr.list.a && pr.p.b && pr.list.b, 'verdwenen item opgeruimd');
-  assert.deepStrictEqual(X.prune(st, []).list, st.list, 'lege lijst wist niets'); assert.deepStrictEqual(X.prune(st, null).p, st.p, 'mislukte lijst wist niets');
-  // ongeldige opslag
+  // ongeldige opslag (oude lokale opslag) wordt veilig genormaliseerd
   assert.deepStrictEqual(X.localNormalize('rommel'), X.localEmpty()); assert.deepStrictEqual(X.localNormalize({ p: { x: { pos: 'a', dur: 5 } } }).p, {});
   assert.strictEqual(X.LOCAL_KEY, 'bingrtv.local.v1');
+  assert.ok(X.localIsEmpty(null) && X.localIsEmpty({ v: 1 }) && !X.localIsEmpty({ list: { a: 1 } }));
+}
+// MARK: build 229: sleutels in het profiel
+{
+  const id = '0a1b2c3d-0000-4000-8000-000000000001';
+  assert.strictEqual(X.listKey(id), 'bingrtv|bingrtv:' + id, 'myList en watched: bingrtv|bingrtv:<uuid>');
+  assert.strictEqual(X.watchedKey(id), X.listKey(id)); assert.strictEqual(X.progressKey(id), 'bingrtv:' + id);
+  assert.strictEqual(X.PLAYLIST, 'bingrtv'); assert.strictEqual(X.MIGRATED_KEY, 'bingrtv.migrated229');
+  assert.ok(X.isKey('bingrtv|bingrtv:x') && X.isKey('BINGRTV|bingrtv:x') && !X.isKey('abc|bingrtv:x') && !X.isKey('bingrtv') && !X.isKey(null), 'BingrTV-sleutels herkennen (hoofdletterongevoelig)');
+  assert.ok(X.isServerId('bingrtv') && X.isServerId('BingrTV') && !X.isServerId('9f2c') && !X.isServerId(''), 'bingrtv is geen echte server');
+  assert.strictEqual(X.idOfKey(X.listKey(id)), id); assert.strictEqual(X.idOfKey('srv|123'), null); assert.strictEqual(X.idOfKey('bingrtv|abc'), null); assert.strictEqual(X.idOfKey('bingrtv|bingrtv:'), null);
+  assert.strictEqual(X.idOfProgressKey('bingrtv:' + id), id); assert.strictEqual(X.idOfProgressKey('ep:1'), null);
 }
 // MARK: build 227: vastpinnen en mengen
 {
@@ -267,35 +277,67 @@ assert.ok(X.allowed({ servers: 1, strict: false, enabled: true }));
   assert.strictEqual(ls.episodes[0]._item.subtitle, 'S1:E1 · Aflevering 1', 'losse video blijft "Aflevering 1"');
   assert.strictEqual(X.episodeLabel(1, 2, (k, a, b) => k + a + b), 'Season %d · Episode %d12');
   assert.strictEqual(X.shortLabel(2, 5), 'S2 E5');
-  // voortgang per aflevering, Verder kijken per serie, Mijn lijst per serie
-  let st = X.localEmpty();
-  st = X.progressUpdate(st, 'e1', 100, 1000, 1000).state;
-  st = X.progressUpdate(st, 'e2', 300, 1000, 2000).state;
-  st = X.progressUpdate(st, 'loose', 50, 600, 1500).state;
-  st = X.progressUpdate(st, 'liveonly', 50, 600, 3000).state;
+  // voortgang per aflevering, Verder kijken per serie (nu uit het profiel), Mijn lijst per serie
+  const st = X.localEmpty();
+  applyProgress(st, 'e1', 100, 1000, 1000);
+  applyProgress(st, 'e2', 300, 1000, 2000);
+  applyProgress(st, 'loose', 50, 600, 1500);
+  applyProgress(st, 'liveonly', 50, 600, 3000);
   assert.ok(X.resumeAt(st, 'e1') === 100 && X.resumeAt(st, 'e2') === 300, 'hervatten per aflevering');
   const ce = X.continueEntries(st, model, 20);
   assert.deepStrictEqual(ce.map((c) => [c.series.id, c.item.id]), [['S1', 'e2'], ['loose', 'loose']], 'één kaart per serie: laatst bekeken aflevering; live-only telt niet');
   assert.ok(Math.abs(ce[0].fraction - 0.3) < 1e-9);
   assert.strictEqual(X.pickEpisode(st, s1).id, 'e2', 'afspelen = laatst bekeken onafgemaakte');
-  st = X.progressUpdate(st, 'e2', 990, 1000, 4000).state;   // gezien
-  st = X.progressUpdate(st, 'e1', 990, 1000, 4100).state;
+  applyProgress(st, 'e2', 990, 1000, 4000);   // gezien
+  applyProgress(st, 'e1', 990, 1000, 4100);
   assert.strictEqual(X.pickEpisode(st, s1).id, 'e3', 'daarna de eerste ongeziene');
-  st = X.progressUpdate(st, 'e3', 990, 1000, 4200).state;
+  applyProgress(st, 'e3', 990, 1000, 4200);
   assert.strictEqual(X.pickEpisode(st, s1).id, 'e1', 'alles gezien: opnieuw vanaf het begin');
   assert.strictEqual(X.pickEpisode(X.localEmpty(), s1).id, 'e1');
   assert.strictEqual(X.pickEpisode(st, { episodes: [] }), null);
-  st = X.toggleList(st, 'S1', 10); st = X.toggleList(st, 'loose', 20); st = X.toggleList(st, 'weg', 30);
-  assert.deepStrictEqual(X.listSeries(st, model).map((s) => s.id), ['loose', 'S1'], 'Mijn lijst per serie (serie-uuid of video-uuid), laatst toegevoegd eerst');
-  const pr = X.prune(st, list.items, list.series);
-  assert.ok(pr.list.S1 && pr.list.loose && !pr.list.weg, 'prune houdt serie-uuid\'s, wist onbekende');
-  assert.ok(pr.seen.e1 && pr.seen.e2, 'gezien per aflevering blijft');
-  assert.ok(X.inList(pr, 'S1'));
+  // Mijn lijst uit het profiel: serie-uuid of video-uuid (losse video), nieuwste eerst; onbekende of verborgen serie wordt niet getoond
+  const entries = [{ key: X.listKey('S1'), at: 10 }, { key: X.listKey('loose'), at: 20 }, { key: X.listKey('weg'), at: 30 }, { key: 'srv|123', at: 40 }, { key: X.listKey('S1'), at: 5 }];
+  assert.deepStrictEqual(X.listEntries(entries, model).map((e) => [e.series.id, e.at]), [['loose', 20], ['S1', 10]], 'Mijn lijst per serie, laatst toegevoegd eerst, zonder dubbele; sleutel van een weggevallen serie wordt niet getoond');
+  assert.deepStrictEqual(X.listEntries(entries, null), [], 'zonder lijst van BingrTV niets tonen (sleutels blijven in het profiel)');
+  // mengen met gewone Mijn lijst-tegels op tijd
+  const tiles = [{ id: 'a', at: 50 }, { id: 'b', at: 15 }, { id: 'c', at: 1 }, { id: 'u', at: -1 }];
+  const mixed = X.mergeList(tiles, (t) => t.at, [{ id: 'S1', _at: 10 }, { id: 'loose', _at: 20 }, { id: 'new', _at: 99 }]);
+  assert.deepStrictEqual(mixed.map((t) => t.id), ['new', 'a', 'loose', 'b', 'S1', 'c', 'u'], 'BingrTV-series staan op tijd tussen de gewone tegels');
+  assert.deepStrictEqual(X.mergeList([{ id: 'a', at: 1 }], (t) => t.at, [{ id: 'S1', _at: 0 }]).map((t) => t.id), ['a', 'S1']);
+  // voortgangsitem voor het profiel
+  const e = X.progressEntry(model.byId.e2, model.seriesById.S1, 300, 1000, 2000);
+  assert.deepStrictEqual(e, { position: 300, fraction: 0.3, title: 'Kerst S1 E2', playlistID: 'bingrtv', show: 'S1', season: 1, episode: 2, updated: 2000 });
+  const el = X.progressEntry(model.byId.loose, model.seriesById.loose, 50, 600);
+  assert.strictEqual(el.show, 'loose'); assert.strictEqual(el.title, model.byId.loose.title, 'losse video: eigen titel'); assert.ok(!('updated' in el));
+  // staat uit het profiel (D.progressList + watched)
+  const fromProf = X.stateFromProfile([
+    { key: 'bingrtv:e2', e: { position: 300, fraction: 0.3, updated: 2000, playlistID: 'bingrtv' } },
+    { key: 'bingrtv:e1', e: { position: 100, fraction: 0.1, updated: 1000, playlistID: 'BingrTV' } },
+    { key: 'm1', e: { position: 50, fraction: 0.5, updated: 3000, playlistID: 'srv1' } },
+    { key: 'bingrtv:zz', e: { position: 5, fraction: 0.5, updated: 3000, playlistID: 'srv1' } }
+  ], ['e1', 'e2', 'e3'], (id) => id === 'e3');
+  assert.deepStrictEqual(Object.keys(fromProf.p).sort(), ['e1', 'e2'], 'alleen playlistID bingrtv');
+  assert.ok(Math.abs(fromProf.p.e2.dur - 1000) < 1e-6 && fromProf.p.e2.pos === 300 && fromProf.p.e2.at === 2000);
+  assert.ok(fromProf.seen.e3 && !fromProf.seen.e1);
+  assert.deepStrictEqual(X.continueEntries(fromProf, model, 20).map((c) => c.item.id), ['e2'], 'Verder kijken uit het profiel; gezien telt niet');
+  // eenmalige migratie van de lokale opslag
+  const oldLocal = { v: 1, p: { e1: { pos: 100, dur: 1000, at: 1000 }, e2: { pos: 300, dur: 1000, at: 2000 }, liveonly: { pos: 50, dur: 600, at: 3000 }, e3: { pos: 10, dur: 1000, at: 9 } }, seen: { e3: 7 }, list: { S1: 11, weg: 12, loose: 0 } };
+  const plan = X.migrationPlan(oldLocal, model, 5000);
+  assert.deepStrictEqual(plan.list.map((x) => x.id + ':' + x.at).sort(), ['S1:11', 'loose:5000', 'weg:12'], 'lijst gaat altijd mee (tijd uit lokaal, anders nu)');
+  assert.deepStrictEqual(plan.seen, [{ id: 'e3', at: 7 }]);
+  assert.deepStrictEqual(plan.progress.map((x) => x.key).sort(), ['bingrtv:e1', 'bingrtv:e2'], 'voortgang alleen van afleveringen in een serie en niet als gezien');
+  assert.strictEqual(plan.progress.find((x) => x.key === 'bingrtv:e2').e.updated, 2000, 'tijd uit de lokale opslag');
+  assert.deepStrictEqual(X.migrationPlan(null, model, 1), { list: [], progress: [], seen: [] });
+  assert.deepStrictEqual(X.migrationPlan(oldLocal, null, 1).progress, [], 'zonder lijst van BingrTV geen voortgang (titel onbekend)');
   // een serie met poster null valt terug op de cover
   assert.strictEqual(X.seriesOf(X.model(X.parseList({ ok: true, series: [{ id: 'Z', title: 'Z', cover: U + 'z' }], items: [v2('z1', { seriesId: 'Z' })] }, 0)).seriesById.Z, false).poster, U + 'z');
   // bronnen: speler en schermen gebruiken de nieuwe regels
   const pl = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8'), ui = fs.readFileSync(path.join(WEB, 'build226ui.js'), 'utf8');
   assert.ok(/ep\._item && ep\._btv/.test(pl), 'speler: BingrTV-aflevering behoudt _btv bij volgende aflevering');
   assert.ok(/X\.listBody\(\)/.test(ui) && /UI\.playEpisode/.test(ui) && !/UI\.playSeries/.test(ui), 'v:2 en afleveringen');
+  // build 229: geen aparte lijst of lokale opslag meer; alles via het profiel; prune gooit geen sleutels weg
+  assert.ok(!/UI\.listSeries|X\.prune|loadLocal|saveLocal/.test(ui), 'geen eigen BingrTV-lijst of lokale opslag meer');
+  assert.ok(!/X\.listSeries|X\.toggleList|X\.prune|X\.listItems/.test(fs.readFileSync(path.join(WEB, 'build226.js'), 'utf8')), 'pure logica zonder eigen lijst');
+  assert.ok(/D\.toggleSet\('myList', X\.listKey/.test(ui) && /D\.setWatched\(X\.watchedKey/.test(ui) && /D\.setProgress\(X\.progressKey/.test(ui), 'Mijn lijst, gezien en voortgang naar het profiel');
 }
 console.log('build226_test: ok');

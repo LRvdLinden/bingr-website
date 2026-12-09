@@ -61,6 +61,10 @@
     var e = { fraction: frac, position: pos, updated: time(o.updatedAt) || time(o.updated) || 0, title: o.title || '' };
     if (o.artwork) e.artwork = o.artwork;
     if (o.playlistID) e.playlistID = o.playlistID;
+    // build 229: BingrTV (playlistID "bingrtv"): serie-uuid, seizoen en aflevering blijven bewaard (extra velden zijn toegestaan)
+    if (o.show) e.show = String(o.show);
+    if (B.num(o.season) != null) e.season = B.num(o.season);
+    if (B.num(o.episode) != null) e.episode = B.num(o.episode);
     return e;
   }
   function parseHistory(o) {
@@ -182,6 +186,9 @@
       var p = { position: e.position, duration: e.fraction > 0 ? e.position / e.fraction : 0, fraction: e.fraction, updatedAt: B.iso(e.updated), title: e.title };
       if (e.artwork) p.artwork = e.artwork;
       if (e.playlistID) p.playlistID = e.playlistID;
+      if (e.show) p.show = e.show;
+      if (e.season != null) p.season = e.season;
+      if (e.episode != null) p.episode = e.episode;
       out.progress[k] = p;
     });
     var hist = Object.keys(st.history).map(function (k) { return st.history[k]; }).filter(function (x) { return x.v; })

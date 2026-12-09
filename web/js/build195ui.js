@@ -30,6 +30,7 @@
     var out = [], seen = Object.create(null);
     D.setList('myList').forEach(function (k) {
       var p = X.split ? X.split(k) : null;
+      if (p && String(p.sid).toLowerCase() === 'bingrtv') return;   // build 229: BingrTV hoort bij geen server
       if (p && B.discover && B.discover.isExternal && B.discover.isExternal(p.item)) return;
       var hit; try { hit = X.tileFor(k, 'title', 'myList'); } catch (e) { hit = null; }
       if (!hit || hit.type !== 'series' || !hit.item || hit.item._key) return;

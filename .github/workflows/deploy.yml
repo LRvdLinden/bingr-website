@@ -122,6 +122,8 @@ jobs:
           node tools/test/build226_test.js
           # build 227: deelpagina en deelafbeelding van BingrTV (titel/index.php?btv=, titel/btv-og.php; php -S met neppe functie)
           node tools/test/btvshare_test.js
+          # build 229: BingrTV in het gewone profiel (myList, progress, watched; sync, geen server, migratie; build229_test)
+          node tools/test/build229_test.js
           node tools/test/sport_test.js
           node --expose-gc tools/test/longtask_test.js
           node --expose-gc tools/test/bigserver_test.js

@@ -703,7 +703,12 @@
   X.remapRules = function () { return CM.remap; };
   X.rulesVersion = function () { return Object.keys(CM.remap).length + ':' + (CM.updatedAt || ''); };
   /** TMDB-titel uit Binnenkort/Nieuw op Bingr (geen bibliotheekitem; hoort bij geen server). */
-  function external(key) { var p = X.split(key); return !!(p && B.discover && B.discover.isExternal && B.discover.isExternal(p.item)); }
+  // build 229: sleutels van BingrTV ("bingrtv|bingrtv:<uuid>") horen bij geen server: nooit zoeken, remappen of als tegel uit catalogmeta
+  function external(key) {
+    var p = X.split(key);
+    if (p && lower(p.sid) === 'bingrtv') return true;
+    return !!(p && B.discover && B.discover.isExternal && B.discover.isExternal(p.item));
+  }
   X.external = external;
   X._CM = function () { return CM; };
   function saveLocal() {
@@ -799,7 +804,7 @@
   /** Meta van sleutel k aanvullen uit de catalogus van zijn server (als die geladen is). */
   X.noteKey = function (k, hint) {
     var p = X.split(k);
-    if (!p) return false;
+    if (!p || lower(p.sid) === 'bingrtv') return false;
     var cat = catNow(p.sid);
     var hit = cat && cat.idx.byId[p.item];
     if (!hit) return false;
@@ -1156,6 +1161,8 @@
       return memo;
     }
     D.progressList().forEach(function (pe) {
+      // build 229: voortgang van BingrTV (playlistID "bingrtv") komt alleen in de BingrTV-kaarten van Verder kijken (build226ui.js)
+      if (lower(pe.e.playlistID || '') === 'bingrtv') return;
       var sid = pe.e.playlistID || (Lib.source && Lib.source.id) || '';
       var key = sid + '|' + pe.key;
       var r = X.resolve(CM.remap, key);

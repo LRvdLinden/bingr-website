@@ -174,7 +174,8 @@
     } catch (x) { /* bibliotheek nog niet klaar */ }
     return null;
   }
-  function allKeys() { return D.setList('myList').filter(function (k) { return String(k).indexOf('|') > 0; }); }
+  // build 229: sleutels van BingrTV ("bingrtv|bingrtv:<uuid>") horen bij geen server en geen Trakt-titel: nooit meenemen
+  function allKeys() { return D.setList('myList').filter(function (k) { return String(k).indexOf('|') > 0 && !/^bingrtv\|/i.test(String(k)); }); }
 
   /** Entry van een tegel of item (soort uit type, anders uit het item), of null als er geen TMDB-id bekend is. */
   function entryOfItem(x, type) {

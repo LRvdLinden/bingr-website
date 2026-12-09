@@ -720,7 +720,7 @@
       // build 157: Verder kijken hoort bij Lifetime (voortgang blijft bewaard en gesynct)
       if (cont.length) rowsBox.appendChild(B.plan.has('continue_watching') ? U.row(L('Continue watching'), cont) : B.plan.lockedRow('continue_watching', L('Continue watching')));
       var my = S.myListItems();
-      var myRow = U.row(L('My List'), my.slice(0, 40).map(function (x) { return S.posterCard(x.item, x.type); }), null, '#/mylist');
+      var myRow = U.row(L('My List'), my.slice(0, 40).map(S.listCard), null, '#/mylist');
       rowsBox.appendChild(myRow || h('section.mb-empty', [h('h2.row-title', L('My List')), h('p.muted.small', L("Add titles with + My List and they'll appear here."))]));
       var chans = B.xs.listTiles('favorites', 'channel').map(function (x) { return x.item; });
       if (chans.length) rowsBox.appendChild(U.row(L('Favorite channels'), chans.slice(0, 30).map(function (c) { return S.channelCard(c, chans); }), 'live'));

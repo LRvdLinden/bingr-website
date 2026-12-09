@@ -883,6 +883,36 @@
     var seen = {};
     return liveKeys(P.st.sets[field]).map(canonKey).filter(function (k) { var n = normKey(k); if (seen[n]) return false; seen[n] = true; return true; });
   };
+  /** build 229: actieve sleutels van een set met hun tijd, nieuwste eerst (zoals D.setList): [{key, at}]. */
+  D.setEntries = function (field) {
+    if (!P.st) return [];
+    var m = P.st.sets[field] || {};
+    return liveKeys(m).map(function (k) { return { key: canonKey(k), at: m[k].at }; });
+  };
+  /**
+   * build 229: sleutel aan met een eigen tijd (migratie van lokale gegevens): alleen als er niets nieuwers over deze sleutel
+   * bekend is (aan of verwijderd); anders niets. true = geschreven.
+   */
+  D.addSetAt = function (field, k, at) {
+    if (!P.st || !k || !(at > 0)) return false;
+    var m = P.st.sets[field];
+    if (!m) return false;
+    var newest = 0;
+    variants(m, k).concat([k]).forEach(function (x) { if (m[x] && m[x].at > newest) newest = m[x].at; });
+    if (newest >= at) return false;
+    m[k] = { at: at, on: true };
+    changed(false);
+    return true;
+  };
+  /** build 229: voortgang met de eigen tijd (e.updated) schrijven, alleen als er niets nieuwers is. true = geschreven. */
+  D.putProgress = function (k, e) {
+    if (!P.st || !k || !e || !(e.updated > 0)) return false;
+    var cur = P.st.progress[k];
+    if (cur && cur.at >= e.updated) return false;
+    P.st.progress[k] = { at: e.updated, v: e };
+    changed(true);
+    return true;
+  };
   D.progress = function (k) { var it = P.st && P.st.progress[k]; return it && it.v ? it.v : null; };
   D.progressList = function () {
     if (!P.st) return [];

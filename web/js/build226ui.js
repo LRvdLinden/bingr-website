@@ -4,6 +4,8 @@
  * - Live TV: categorie BingrTV met het logo, één kanaal per item. Series: rij/categorie BingrTV, één serie per item.
  * - Detailpagina #/btv/<id> (serie met één aflevering), watermerk en sessie-events in de speler.
  * - Schakelaar BingrTV in Instellingen (B.store `bingrtv.enabled`, standaard aan).
+ * - Build 229: Mijn lijst, voortgang en gezien staan in het gewone profiel van het account (geen eigen BingrTV-lijst of lokale
+ *   opslag meer); een BingrTV-serie in Mijn lijst is een gewone serietegel. Eenmalige migratie (vlag `bingrtv.migrated229`).
  * Geen inline scripts of styles: maten via element.style, de rest in css/web.css.
  */
 (function () {
@@ -74,8 +76,10 @@
         if (!list) return false;
         var changed = sig(list) !== sig(st.list);
         st.list = list;
-        local = X.prune(loadLocal(), list.items, list.series); saveLocal();
+        // build 229: er wordt niets meer opgeruimd: sleutels van BingrTV blijven in het profiel staan, ook als een serie uit de
+        // lijst verdwijnt (hij wordt dan alleen niet getoond)
         if (changed || st.hd !== UI.hd()) { rebuild(); B.emit('bingrtv'); }
+        UI.migrate();
         return true;
       }, function () { return false; })
       .then(function (ok) { st.inflight = null; return ok; });
@@ -92,27 +96,75 @@
     });
   };
 
-  // MARK: lokaal: voortgang, Verder kijken en Mijn lijst (alleen in deze browser, nooit via het account)
+  // MARK: voortgang, Verder kijken en Mijn lijst: in het gewone profiel van het account (build 229)
 
-  var local = null, touched = false;
+  var touched = false;
   B.on('playerClosed', function () { if (touched) { touched = false; B.emit('bingrtv'); } });
-  function loadLocal() { if (!local) local = X.localNormalize(B.store.get(X.LOCAL_KEY, null)); return local; }
-  function saveLocal() { try { B.store.set(X.LOCAL_KEY, loadLocal()); } catch (e) { /* stil */ } }
-  UI.localState = function () { return loadLocal(); };
-  UI.resumeFor = function (id) { return X.resumeAt(loadLocal(), id); };
-  /** Voortgang bewaren (de speler roept dit elke ~10 s en bij stoppen aan). */
-  UI.saveProgress = function (id, pos, dur) {
-    var r = X.progressUpdate(loadLocal(), id, pos, dur, Date.now());
-    if (r.action === 'skip') return r.action;
-    local = r.state; saveLocal(); touched = true;
-    return r.action;
+  /** Staat {p, seen} uit het profiel voor de afleveringen van de lijst (voortgang en gezien per video-uuid). */
+  UI.state = function () {
+    var ids = st.model ? Object.keys(st.model.byId) : [];
+    return X.stateFromProfile(D.progressList ? D.progressList() : [], ids, function (id) { return D.isWatched(X.watchedKey(id)); });
   };
-  UI.inList = function (id) { return X.inList(loadLocal(), id); };
-  UI.toggleList = function (id) { local = X.toggleList(loadLocal(), id, Date.now()); saveLocal(); B.emit('bingrtv'); return X.inList(local, id); };
+  UI.resumeFor = function (id) {
+    var e = D.progress(X.progressKey(id));
+    return e && e.playlistID && X.isServerId(e.playlistID) && e.position > 5 ? e.position : 0;
+  };
+  /**
+   * Voortgang naar het profiel (de speler roept dit elke ~10 s en bij stoppen aan): niets voor video's die niet in een serie
+   * staan (Live TV), minder dan 2% of een video korter dan 60 s; 95% of meer = gezien (voortgang weg).
+   */
+  UI.saveProgress = function (id, pos, dur) {
+    var it = st.byId[id], ms = it && st.model ? X.seriesOfItem(st.model, it) : null;
+    if (!ms || !D.setProgress) return 'skip';
+    var act = X.progressAction(pos, dur);
+    if (act === 'skip') return act;
+    if (act === 'seen') { UI.markSeen(id, true); return act; }
+    D.setProgress(X.progressKey(id), X.progressEntry(it, ms, pos, dur));
+    touched = true;
+    return act;
+  };
+  /** Aflevering gezien (of niet): schrijft watched en haalt de voortgang weg; ongezien haalt alleen de markering weg. */
+  UI.markSeen = function (id, on) {
+    D.setWatched(X.watchedKey(id), !!on);
+    if (on) D.clearProgress(X.progressKey(id));
+    touched = true;
+    if (!B.player || !B.player.current) B.emit('bingrtv');
+  };
+  UI.isSeen = function (id) { return D.isWatched(X.watchedKey(id)); };
+  /** Staat de serie (serie-uuid, of video-uuid bij een losse video) in de gewone Mijn lijst? */
+  UI.inList = function (id) { return D.inSet('myList', X.listKey(id)); };
+  UI.toggleList = function (id) {
+    var on = !UI.inList(id);
+    D.toggleSet('myList', X.listKey(id), on);
+    B.emit('bingrtv');
+    return UI.inList(id);
+  };
+  /** BingrTV-series uit het profiel als tegels voor de gewone Mijn lijst: [{type:'series', item, btv:true, _at}] (nieuwste eerst). */
+  UI.listTiles = function () {
+    if (!UI.available() || !st.model || !D.setEntries) return [];
+    return X.listEntries(D.setEntries('myList'), st.model).map(function (e) {
+      var s = st.seriesById[e.series.id];
+      return s ? { type: 'series', item: s, btv: true, _at: e.at } : null;
+    }).filter(Boolean);
+  };
+  /** Gewone Mijn lijst-tegels ({type, item}) met de BingrTV-series ertussen op tijd van toevoegen (nieuwste eerst). */
+  UI.mergeMyList = function (tiles) {
+    var extra = UI.listTiles();
+    if (!extra.length) return tiles;
+    var entries = D.setEntries('myList'), at = Object.create(null);
+    entries.forEach(function (e) { at[e.key.toLowerCase()] = e.at; });
+    return X.mergeList(tiles, function (t) {
+      var keys = [B.xs.keyOf(t.item)].concat(t.item._listAlso || []), best = -1;
+      keys.forEach(function (k) { var v = at[String(k).toLowerCase()]; if (v > best) best = v; });
+      return best;
+    }, extra);
+  };
+  /** Tegel van een Mijn lijst-hit: BingrTV-serie of gewone titel (posterCard van screens.js). */
+  UI.listCard = function (hit, plain) { return hit.btv ? UI.card(hit.item) : plain(hit); };
   /** Onafgemaakte BingrTV-series als kaarten (serieposter, "S1 E2", voortgangsbalk van die aflevering); elke kaart draagt _at. */
   UI.continueCards = function () {
     if (!UI.available() || !st.model) return [];
-    return X.continueEntries(loadLocal(), st.model, 20).map(function (c) {
+    return X.continueEntries(UI.state(), st.model, 20).map(function (c) {
       var ms = c.series, it = c.item, poster = ms.poster || ms.cover;
       var bar = h('div.card-progress', [h('div')]);
       bar.firstChild.style.width = Math.round(c.fraction * 100) + '%';
@@ -123,6 +175,26 @@
       card._at = c.at || 0;
       return card;
     });
+  };
+  /**
+   * Eenmalige migratie (vlag `bingrtv.migrated229`): de lokale lijst, voortgang en gezien (`bingrtv.local.v1`) naar het
+   * actieve profiel (nieuwste wint, tijden uit de lokale opslag), daarna de lokale opslag leeg. Wacht tot er een gewoon profiel
+   * actief is, de profielgegevens van de server binnen zijn en de lijst van BingrTV bekend is (voor de titels van de voortgang).
+   */
+  UI.migrate = function () {
+    if (B.store.get(X.MIGRATED_KEY, false)) return false;
+    if (!UI.available() || !st.model || !D.syncedOnce || !D.addSetAt || !D.putProgress) return false;
+    var raw = B.store.get(X.LOCAL_KEY, null);
+    if (raw != null && !X.localIsEmpty(raw)) {
+      var plan = X.migrationPlan(raw, st.model, Date.now());
+      plan.list.forEach(function (e) { D.addSetAt('myList', X.listKey(e.id), e.at); });
+      plan.seen.forEach(function (e) { D.addSetAt('watched', X.watchedKey(e.id), e.at); });
+      plan.progress.forEach(function (e) { D.putProgress(e.key, e.e); });
+    }
+    B.store.del(X.LOCAL_KEY);
+    B.store.set(X.MIGRATED_KEY, B.iso());
+    B.emit('bingrtv');
+    return true;
   };
   /** Rij BingrTV op Home: alle zichtbare items in de volgorde van het beheer, met het logo als titel. */
   UI.homeRow = function () {
@@ -142,12 +214,6 @@
     if (X.infoOf(item)) return UI.channels().length ? UI.channels() : list;
     return list.filter(function (c) { return !(c && c._btv); });
   };
-  /** Series (kaarten) van Mijn lijst. */
-  UI.listSeries = function () {
-    if (!UI.available() || !st.model) return [];
-    return X.listSeries(loadLocal(), st.model).map(function (ms) { return st.seriesById[ms.id]; }).filter(Boolean);
-  };
-
   // MARK: logo
 
   UI.logoImg = function (cls) {
@@ -207,7 +273,11 @@
     kids.push(U.icon('play', 'btv-ep-ic'));
     var b = h('button.btv-ep', { type: 'button', 'aria-label': (ms.loose ? L('Season %d', 1) + ', ' : X.episodeLabel(it.season, it.episode, L) + ', ') + title }, kids);
     b.addEventListener('click', function () { UI.playEpisode(ms, it); });
-    return b;
+    // build 229: markeer als gezien (schrijft watched en haalt de voortgang weg, gesynct met het profiel)
+    var tl = seen ? L('Mark as unwatched') : L('Mark as watched');
+    var m = h('button.btv-ep-mark', { type: 'button', title: tl, 'aria-label': tl + ', ' + title }, [U.icon(seen ? 'eyeOff' : 'checkCircle')]);
+    m.addEventListener('click', function () { UI.markSeen(it.id, !seen); });
+    return h('div.btv-ep-row', [b, m]);
   }
   S.pages.btv = function (r) {
     var key = r.parts[1] || '';
@@ -224,7 +294,7 @@
         UI.refresh(true).then(function () { if (st.model && X.resolve(st.model, key)) draw(); else R.go('/home', true); }, function () { R.go('/home', true); });
         return;
       }
-      var local = loadLocal();
+      var local = UI.state();
       pg.title = ms.title;
       var poster = h('div.btv-poster', [U.img(ms.poster || ms.cover, 'poster', ms.title)]);
       var pick = X.pickEpisode(local, ms), resuming = !!(pick && local.p[pick.id]);
@@ -323,9 +393,11 @@
 
   // MARK: start en wissels
 
-  function startRefresh() { if (!UI.available()) return; UI.refresh(!st.started).then(function () { st.started = true; }); }
+  function startRefresh() { if (!UI.available()) return; UI.refresh(!st.started).then(function () { st.started = true; UI.migrate(); }); }
   // bij start (bibliotheek geladen = servers bekend) en bij elk wisselen van profiel of instelling
   B.on('library', startRefresh);
+  // build 229: de migratie wacht op de profielgegevens van de server en de lijst van BingrTV
+  B.on('profileData', function () { if (!B.store.get(X.MIGRATED_KEY, false)) UI.migrate(); });
   B.on('profiles', function () { rebuildSoon(); startRefresh(); });
   B.on('settings', startRefresh);
   function rebuildSoon() { B.emit('bingrtv'); }

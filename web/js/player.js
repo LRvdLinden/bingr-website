@@ -506,7 +506,7 @@
     var engineSwitched = false, stallTimer = null, startedAt = 0, startedWith = null, playedSec = 0, lastTick = 0;
     var startGen = 0, limited = false, audioChosen = false, autoSubsDone = false, forceTry = false, subsStartedAt = 0, extTrack = null, subsRetry = null;
     var zapTimer = null, zapIndex = null;
-    // build 226: BingrTV (watermerk, sessie-events, geen voortgang/geschiedenis/Trakt)
+    // build 226: BingrTV (watermerk, sessie-events, geen geschiedenis/Trakt; voortgang en gezien in het profiel sinds build 229)
     var btvMark = null, btvRetried = false, btvId = null;
     function btvInfo() { return B.b226 ? B.b226.infoOf(item) : null; }
     function isBtv() { return !!btvInfo(); }
@@ -520,7 +520,7 @@
       }
       if (btvId !== info.id) { btvId = info.id; btvRetried = false; }
       if (!btvMark) btvMark = ui.watermark(root, video);
-      // hervatten (lokale voortgang), ook bij een kanaal: na het laden van de metadata naar de bewaarde plek
+      // hervatten (voortgang uit het profiel, build 229), ook bij een kanaal: na het laden van de metadata naar de bewaarde plek
       var pos = ui.resumeFor(info.id);
       if (pos > 5) {
         var once = function () { video.removeEventListener('loadedmetadata', once); try { if (!(video.duration > 0) || pos < video.duration * 0.95) video.currentTime = pos; } catch (e) { /* stil */ } };
@@ -2147,7 +2147,7 @@
     // MARK: voortgang en geschiedenis
 
     var lastBtvSave = 0;
-    // build 226: BingrTV bewaart alleen lokaal (elke ~10 s en bij stoppen), nooit via het account
+    // build 229: BingrTV bewaart voortgang en gezien in het gewone profiel (progress/watched, playlistID "bingrtv"; elke ~10 s en bij stoppen)
     function btvSave(force, ended) {
       var info = btvInfo();
       if (!info || !B.b226ui || !engine || !engine.started) return;
@@ -2476,7 +2476,7 @@
   // MARK: items maken
 
   function channelItem(ch) {
-    return { type: 'live', id: ch.id, title: ch.name, subtitle: ch.group, streamURL: ch.streamURL, stalkerCmd: ch.stalkerCmd || null, artwork: ch.logo || null, channel: ch, _src: ch._src || null };
+    return { type: 'live', id: ch.id, title: ch.name, subtitle: ch.programTitle || ch.group, streamURL: ch.streamURL, stalkerCmd: ch.stalkerCmd || null, artwork: ch.logo || null, channel: ch, _src: ch._src || null };
   }
   function episodeItem(ep, series) {
     // build 228: een BingrTV-aflevering draagt zijn eigen speler-item (titel van de serie, S1 E2, _btv voor watermerk en events)

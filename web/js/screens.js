@@ -846,7 +846,7 @@
       return U.row(L('Continue watching'), cards.filter(function (c) { return !S.continueNotDone || S.continueNotDone(c); }).map(function (c) { return posterCard(c.x, c.type, { progress: c.p, continueKeys: c.keys }); }));
     }
     function myListRow() {
-      var cards = myListItems().slice(0, 40).map(function (hit) { return posterCard(hit.item, hit.type); });
+      var cards = myListItems().slice(0, 40).map(listCard);
       return U.row(L('My List'), cards, null, '#/mylist');
     }
     function liveRow() {
@@ -1107,11 +1107,16 @@
   function myListItems() {
     // build 128: Mijn lijst van alle servers (zelfde titel op twee servers = één tegel)
     var out = B.xs.listTiles('myList', 'title');
+    // build 229: BingrTV-series staan in de gewone Mijn lijst (sleutel bingrtv|bingrtv:<uuid>), op tijd van toevoegen ertussen
+    if (B.b226ui) out = B.b226ui.mergeMyList(out);
     // build 111: TMDB-titels (Binnenkort op Bingr / Nieuw op Bingr) die niet in je bibliotheek staan
     if (B.discover) out = out.concat(B.discover.myListHits());
     return out;
   }
   S.myListItems = myListItems;
+  /** Tegel van een Mijn lijst-hit: een BingrTV-serie (build 229) of een gewone titel. */
+  function listCard(hit) { return B.b226ui && hit.btv ? B.b226ui.card(hit.item) : posterCard(hit.item, hit.type); }
+  S.listCard = listCard;
 
   // MARK: build 128: tegel uit catalogmeta openen (#/item?k=<sleutel>&t=<soort>&f=<lijst>), ook na herladen
 
@@ -1289,13 +1294,11 @@
       var st = stateBox();
       if (st) { el.appendChild(st); return; }
       var items = myListItems();
-      var btvList = B.b226ui ? B.b226ui.listSeries() : [];   // build 226: BingrTV (lokaal)
-      if (!items.length && !btvList.length) {
+      if (!items.length) {
         el.appendChild(h('div.state', [U.icon('bookmark', 'state-ic'), h('h2', L('Your list is empty')), h('p.muted', L('Add movies and series with the My List button.'))]));
         return;
       }
-      if (btvList.length) el.appendChild(U.grid(btvList, function (x) { return B.b226ui.card(x); }, 'posters'));
-      if (items.length) { grid = U.grid(items, function (hit) { return posterCard(hit.item, hit.type); }, 'posters'); el.appendChild(grid); }
+      grid = U.grid(items, listCard, 'posters'); el.appendChild(grid);
     }
     pg.refresh = render;
     pg.onData = render;
@@ -1479,7 +1482,7 @@
         var nn = Lib.nowNext(ch);
         var fav = D.inSet('favorites', favKey(ch));
         if (row._fav !== fav) { row._fav = fav; U.clear(nameEl); U.append(nameEl, [B.chanName(ch.name), fav ? U.icon('starFill', 'lv-fav') : null]); }
-        var t = nn.now ? B.fmtTime(nn.now.start) + '  ' + B.showName(nn.now.title) : (nn.next ? L('Next') + ': ' + B.showName(nn.next.title) : '');
+        var t = ch._btv ? (ch.programTitle || '') : nn.now ? B.fmtTime(nn.now.start) + '  ' + B.showName(nn.now.title) : (nn.next ? L('Next') + ': ' + B.showName(nn.next.title) : '');
         if (nowEl.textContent !== t) nowEl.textContent = t;
         if (nn.now) {
           if (!prog) { prog = h('div.card-progress.inline', [h('div')]); txt.appendChild(prog); }
@@ -1535,6 +1538,8 @@
       if (nn.now) box.appendChild(h('div.lv-g-now', [h('div.lv-g-label', L('Now')), h('div.lv-g-title', B.showName(nn.now.title)),
         h('div.muted.small', B.fmtTime(nn.now.start) + ' – ' + B.fmtTime(nn.now.end)), h('div.card-progress.inline', [h('div', { style: { width: pct(nn.now) } })]),
         nn.now.description ? h('p.lv-g-desc', nn.now.description) : null]));
+      if (btv && ch.cover) box.appendChild(h('div.lv-g-cover', [U.img(ch.cover, 'still', ch.programTitle || '')]));
+      if (btv && ch.programTitle) box.appendChild(h('div.lv-g-now', [h('div.lv-g-label', L('Now')), h('div.lv-g-title', ch.programTitle)]));
       box.appendChild(btns);
       if (btv) { if (ch.description) box.appendChild(h('p.lv-g-desc', ch.description)); return; }   // build 226: BingrTV heeft geen gids
       var now = Date.now();
