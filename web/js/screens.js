@@ -820,14 +820,12 @@
         ])
       ]);
     }
-    function continueRow() {
-      // build 227: de rij BingrTV (alle items) staat direct na Verder kijken, of bovenaan als die er niet is
+    function btvRow() {
+      // build 227: de rij BingrTV (alle items), direct boven Nieuw op Bingr (zie layout)
       // (onafgemaakte BingrTV-items zitten gemengd in Verder kijken zelf, zie build226ui.js)
-      var bt = B.b226ui ? B.b226ui.homeRow() : null, main = continueMainRow();
-      if (!bt) return main;
-      return main ? h('div.rowgroup', [main, bt]) : bt;
+      return B.b226ui ? B.b226ui.homeRow() : null;
     }
-    function continueMainRow() {
+    function continueRow() {
       // build 157: Verder kijken hoort bij Lifetime; de voortgang wordt wel bewaard en gesynct (slotrij als er iets te hervatten is)
       if (!B.plan.has('continue_watching')) return (S.continueCardsPlain || S.continueCards)(1).length ? B.plan.lockedRow('continue_watching', L('Continue watching')) : null;
       // build 128: over alle servers (xs.js)
@@ -870,7 +868,7 @@
       var lib = Lib.lib;
       var kids = B.app.profile && B.app.profile.kids;
       var b = {
-        'continue': continueRow, 'mylist': myListRow, 'live': liveRow, 'foryou': forYouRow,
+        'continue': continueRow, 'btv': btvRow, 'mylist': myListRow, 'live': liveRow, 'foryou': forYouRow,
         // build 221: Populair (Trakt), direct onder Top 10; alleen met Trakt gekoppeld (js/build221.js)
         'traktPopular': function () { return S.traktPopularRow ? S.traktPopularRow() : null; },
         'top10': function () {
@@ -909,7 +907,13 @@
     /** Volledige indeling (ook uitgezette rijen), alleen rijen die hier bestaan. */
     function layout(b) {
       var colls = D.collectionsFor(B.app.profile.id);
-      return S.effectiveHomeLayout(D.homeLayout(), colls).filter(function (r) { return b[r.key]; });
+      var lay = S.effectiveHomeLayout(D.homeLayout(), colls).filter(function (r) { return b[r.key]; });
+      // build 227: de rij BingrTV staat altijd op Home: direct boven Nieuw op Bingr; ontbreekt die, dan na Mijn lijst,
+      // anders na Verder kijken, anders bovenaan
+      function at(k) { for (var i = 0; i < lay.length; i++) if (lay[i].key === k) return i; return -1; }
+      var si = at('streaming'), mi = at('mylist'), ci = at('continue');
+      lay.splice(si >= 0 ? si : mi >= 0 ? mi + 1 : ci >= 0 ? ci + 1 : 0, 0, { key: 'btv', visible: true });
+      return lay;
     }
     var blocks = {}, rows = null, liveSlot = null, autoGenres = false;
     /**
