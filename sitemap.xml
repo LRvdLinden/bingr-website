@@ -144,6 +144,20 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/voorwaarden/"/>
   </url>
   <url>
+    <loc>https://bingr.online/changelog/1.1.11/</loc>
+    <lastmod>2026-12-10</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.11/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.11/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.11/"/>
+  </url>
+  <url>
+    <loc>https://bingr.online/changelog/1.1.11/?lang=en</loc>
+    <lastmod>2026-12-10</lastmod>
+    <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.11/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://bingr.online/changelog/1.1.11/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://bingr.online/changelog/1.1.11/"/>
+  </url>
+  <url>
     <loc>https://bingr.online/changelog/1.1.10/</loc>
     <lastmod>2026-12-10</lastmod>
     <xhtml:link rel="alternate" hreflang="nl" href="https://bingr.online/changelog/1.1.10/"/>
